@@ -1,0 +1,59 @@
+import React, { useEffect, useState } from "react";
+import { api, fmtINR } from "@/lib/api";
+import { SectionHeader, Card, CardHeader } from "@/components/Atoms";
+import { Loading } from "@/pages/Cfo";
+import { Sparkles } from "lucide-react";
+import { toast } from "sonner";
+
+export default function AiNarrativePage() {
+  const [k, setK] = useState(null);
+  const [n, setN] = useState("");
+  const [memo, setMemo] = useState("");
+  const [loadingN, setLoadingN] = useState(false);
+  const [loadingM, setLoadingM] = useState(false);
+
+  useEffect(() => { api.get("/dashboard/cfo").then(r => setK(r.data.kpis)); }, []);
+
+  const gen = async () => {
+    setLoadingN(true);
+    try { const { data } = await api.post("/ai/narrative", { context: "CFO Command Center", metrics: k });
+      const ins = data.insights;
+      if (ins?.key_findings?.length) {
+        setN([ins.headline, "", ...ins.key_findings.map(f => `• ${f}`)].join("\n"));
+      } else {
+        setN(data.narrative);
+      }
+    }
+    catch { toast.error("Failed"); } setLoadingN(false);
+  };
+  const draft = async () => {
+    setLoadingM(true);
+    try { const { data } = await api.post("/ai/cfo-memo", k); setMemo(data.memo); }
+    catch { toast.error("Failed"); } setLoadingM(false);
+  };
+
+  if (!k) return <Loading/>;
+  return (
+    <div data-testid="ai-narrative-page" className="space-y-8 fade-up max-w-5xl">
+      <SectionHeader eyebrow="Assurance AI · Mistral Large" title="AI Narrative & Memo Studio"/>
+
+      <Card>
+        <CardHeader eyebrow="Executive Narrative" title="CFO Narrative" right={
+          <button onClick={gen} disabled={loadingN} className="mono text-[10px] uppercase border border-slate-300 px-2 py-1.5 hover:border-blue-700 disabled:opacity-50 flex items-center gap-1" data-testid="ai-gen-narrative">
+            <Sparkles size={11}/> {loadingN ? "Generating…" : "Generate"}
+          </button>
+        }/>
+        <div className="p-6 leading-relaxed whitespace-pre-wrap min-h-[120px]">{n || <span className="text-slate-400 mono text-xs uppercase">Press generate to compose a 3-4 sentence executive narrative.</span>}</div>
+      </Card>
+
+      <Card>
+        <CardHeader eyebrow="Audit Committee Memo" title="Formal Board Memo" right={
+          <button onClick={draft} disabled={loadingM} className="mono text-[10px] uppercase border border-slate-300 px-2 py-1.5 hover:border-blue-700 disabled:opacity-50 flex items-center gap-1" data-testid="ai-gen-memo">
+            <Sparkles size={11}/> {loadingM ? "Drafting…" : "Draft"}
+          </button>
+        }/>
+        <div className="p-6 leading-relaxed whitespace-pre-wrap min-h-[200px]">{memo || <span className="text-slate-400 mono text-xs uppercase">Press draft to compose a 4-5 paragraph audit committee memo.</span>}</div>
+      </Card>
+    </div>
+  );
+}

@@ -1,0 +1,63 @@
+import React, { useEffect, useState } from "react";
+import { api, fmtINR } from "@/lib/api";
+import { entityName } from "@/lib/entities";
+import { SectionHeader, Card, CardHeader, KpiTile } from "@/components/Atoms";
+import { Loading } from "@/pages/Cfo";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from "recharts";
+
+export default function AgeingTower() {
+  const [s, setS] = useState(null);
+  const [c, setC] = useState(null);
+  useEffect(() => {
+    Promise.all([api.get("/ageing/summary"), api.get("/dashboard/cfo")]).then(([a, b]) => { setS(a.data); setC(b.data); });
+  }, []);
+  if (!s || !c) return <Loading/>;
+  const k = c.kpis;
+
+  return (
+    <div data-testid="ageing-tower" className="space-y-6 fade-up">
+      <SectionHeader eyebrow="Receivables Assurance" title="Ageing Control Tower"/>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <KpiTile testid="age-total" tone="ink" label="Total Ageing" value={fmtINR(k.total_debtor_ageing)}/>
+        <KpiTile testid="age-90" tone="warn" label=">90 days" value={fmtINR(k.exposure_90)}/>
+        <KpiTile testid="age-360" tone="crit" label=">360 days" value={fmtINR(k.exposure_360)}/>
+        <KpiTile testid="age-730" tone="crit" label=">730 days" value={fmtINR(k.exposure_730)}/>
+      </div>
+
+      <Card>
+        <CardHeader eyebrow="Bucket Distribution" title="Ageing Waterfall"/>
+        <div className="p-4">
+          <ResponsiveContainer width="100%" height={320}>
+            <BarChart data={s.buckets}>
+              <CartesianGrid strokeDasharray="2 2" stroke="#eee"/>
+              <XAxis dataKey="bucket" tick={{ fontSize: 11, fontFamily: "JetBrains Mono", fill: "#64748b" }}/>
+              <YAxis tickFormatter={v => `${(v/1e7).toFixed(0)}Cr`} tick={{ fontSize: 10 }}/>
+              <Tooltip formatter={v => fmtINR(v)} contentStyle={{ fontSize: 11 }}/>
+              <Bar dataKey="amount">{s.buckets.map((d, i) => <Cell key={i} fill={i < 3 ? "#10b981" : i < 4 ? "#f59e0b" : "#dc2626"}/>)}</Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </Card>
+
+      <Card>
+        <CardHeader eyebrow="Entity Breakdown" title="Entity-wise Ageing"/>
+        <div className="overflow-x-auto">
+          <table className="tbl">
+            <thead><tr><th>Entity</th><th>Region</th><th>Parties</th><th>Total</th><th>&gt;90d</th><th>&gt;360d</th><th>Net After Prov.</th></tr></thead>
+            <tbody>{c.entity_exposure.map(e => (
+              <tr key={e.entity}>
+                <td className="font-medium text-left">{entityName(e)}</td>
+                <td className="mono text-[11px] text-slate-500 uppercase">—</td>
+                <td>{e.parties}</td>
+                <td className="tabular-nums">{fmtINR(e.total)}</td>
+                <td className="tabular-nums text-amber-700">{fmtINR(e.exp_90)}</td>
+                <td className="tabular-nums text-red-600">{fmtINR(e.exp_360)}</td>
+                <td className="tabular-nums font-medium">{fmtINR(e.net_after)}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      </Card>
+    </div>
+  );
+}

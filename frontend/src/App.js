@@ -1,0 +1,160 @@
+import React from "react";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import "@/App.css";
+import { AuthProvider, useAuth } from "@/lib/auth";
+import AppShell from "@/components/AppShell";
+import Login from "@/pages/Login";
+import WorkspaceSelect from "@/pages/WorkspaceSelect";
+import { Toaster } from "sonner";
+
+// Executive
+import CfoCockpit from "@/pages/Cfo";
+import KpiDrilldown from "@/pages/KpiDrilldown";
+import AuditCommittee from "@/pages/AuditCommittee";
+import AiNarrativePage from "@/pages/AiNarrative";
+import RiskHeatmap from "@/pages/RiskHeatmap";
+import HeatmapDrilldown from "@/pages/HeatmapDrilldown";
+import AgentsWorkbench from "@/pages/AgentsWorkbench";
+import WorkflowAutomation from "@/pages/WorkflowAutomation";
+import DqExceptions from "@/pages/DqExceptions";
+import CollectionQueues from "@/pages/CollectionQueues";
+import ReasonReview from "@/pages/ReasonReview";
+import Promises from "@/pages/Promises";
+import Comms from "@/pages/Comms";
+import NbaQueue from "@/pages/NbaQueue";
+// Receivables
+import AgeingTower from "@/pages/AgeingTower";
+import EntityExposure from "@/pages/EntityExposure";
+import PartyRegister from "@/pages/PartyRegister";
+import PartyDetail from "@/pages/PartyDetail";
+import NetExposure from "@/pages/NetExposure";
+import SecurityDeposit from "@/pages/SecurityDeposit";
+import Prepayment from "@/pages/Prepayment";
+import Provision from "@/pages/Provision";
+import Litigation from "@/pages/Litigation";
+import Fnf from "@/pages/Fnf";
+
+// Controls
+import ControlLibrary from "@/pages/ControlLibrary";
+import ControlRuns from "@/pages/ControlRuns";
+import FailedControls from "@/pages/FailedControls";
+import Exceptions from "@/pages/Exceptions";
+import ExceptionDetail from "@/pages/ExceptionDetail";
+import RepeatFindings from "@/pages/RepeatFindings";
+
+// Tasks
+import TasksList from "@/pages/TasksList";
+import TaskDetail from "@/pages/TaskDetail";
+import SlaTracker from "@/pages/SlaTracker";
+import EscalationCenter from "@/pages/EscalationCenter";
+import ApprovalQueue from "@/pages/ApprovalQueue";
+import DelegateBoard from "@/pages/DelegateBoard";
+
+// Evidence
+import EvidenceHub from "@/pages/EvidenceHub";
+import EvidenceRequests from "@/pages/EvidenceRequests";
+import EvidenceReview from "@/pages/EvidenceReview";
+import AiEvidence from "@/pages/AiEvidence";
+import AuditPack from "@/pages/AuditPack";
+
+// Config
+import EntityMaster from "@/pages/EntityMaster";
+import PartyMaster from "@/pages/PartyMaster";
+import Hierarchy from "@/pages/Hierarchy";
+import SlaRules from "@/pages/SlaRules";
+import EscalationMatrix from "@/pages/EscalationMatrix";
+import RiskRules from "@/pages/RiskRules";
+import NotificationSettings from "@/pages/NotificationSettings";
+import AuditTrail from "@/pages/AuditTrail";
+import DataIngestion from "@/pages/DataIngestion";
+
+function Protected({ children }) {
+  const { user } = useAuth();
+  if (!user) return <Navigate to="/login" replace />;
+  return children;
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <BrowserRouter>
+        <Toaster position="top-right" richColors />
+        <Routes>
+          <Route path="/login" element={<Login/>}/>
+          <Route
+            path="/workspace"
+            element={
+              <Protected>
+                <WorkspaceSelect />
+              </Protected>
+            }
+          />
+          <Route path="/" element={<Navigate to="/workspace" replace/>}/>
+          <Route element={<Protected><AppShell/></Protected>}>
+            <Route path="/workflow" element={<WorkflowAutomation/>}/>
+            <Route path="/cfo" element={<CfoCockpit/>}/>
+            <Route path="/kpi/:kpiKey" element={<KpiDrilldown/>}/>
+            <Route path="/audit-committee" element={<AuditCommittee/>}/>
+            <Route path="/ai-narrative" element={<AiNarrativePage/>}/>
+            <Route path="/agents" element={<AgentsWorkbench/>}/>
+            <Route path="/dq/exceptions" element={<DqExceptions/>}/>
+            <Route path="/collections/queues" element={<CollectionQueues/>}/>
+            <Route path="/collections/promises" element={<Promises/>}/>
+            <Route path="/collections/comms" element={<Comms/>}/>
+            <Route path="/collections/nba" element={<NbaQueue/>}/>
+            <Route path="/reasons" element={<ReasonReview/>}/>
+            <Route path="/risk-heatmap/drill" element={<HeatmapDrilldown/>}/>
+            <Route path="/risk-heatmap" element={<RiskHeatmap/>}/>
+            <Route path="/ageing" element={<AgeingTower/>}/>
+            <Route path="/entities" element={<EntityExposure/>}/>
+            <Route path="/parties" element={<PartyRegister/>}/>
+            <Route path="/parties/:pid" element={<PartyDetail/>}/>
+            <Route path="/net-exposure" element={<NetExposure/>}/>
+            <Route path="/security-deposit" element={<SecurityDeposit/>}/>
+            <Route path="/prepayment" element={<Prepayment/>}/>
+            <Route path="/provision" element={<Provision/>}/>
+            <Route path="/litigation" element={<Litigation/>}/>
+            <Route path="/fnf" element={<Fnf/>}/>
+
+            <Route path="/controls/library" element={<ControlLibrary/>}/>
+            <Route path="/controls/runs" element={<ControlRuns/>}/>
+            <Route path="/controls/failed" element={<FailedControls/>}/>
+            <Route path="/exceptions" element={<Exceptions/>}/>
+            <Route path="/exceptions/:eid" element={<ExceptionDetail/>}/>
+            <Route path="/repeat-findings" element={<RepeatFindings/>}/>
+
+            <Route path="/tasks/my" element={<TasksList scope="my"/>}/>
+            <Route path="/tasks/assigned-by-me" element={<TasksList scope="assigned-by-me"/>}/>
+            <Route path="/tasks/department" element={<TasksList scope="department"/>}/>
+            <Route path="/tasks/team" element={<TasksList scope="team"/>}/>
+            <Route path="/tasks/delegate-board" element={<DelegateBoard/>}/>
+            <Route path="/tasks/overdue" element={<TasksList scope="overdue"/>}/>
+            <Route path="/tasks/closed" element={<TasksList scope="closed"/>}/>
+            <Route path="/tasks" element={<TasksList scope="all"/>}/>
+            <Route path="/tasks/:tid" element={<TaskDetail/>}/>
+            <Route path="/sla" element={<SlaTracker/>}/>
+            <Route path="/escalation" element={<EscalationCenter/>}/>
+            <Route path="/approvals" element={<ApprovalQueue/>}/>
+
+            <Route path="/evidence" element={<EvidenceHub/>}/>
+            <Route path="/evidence/requests" element={<EvidenceRequests/>}/>
+            <Route path="/evidence/review" element={<EvidenceReview/>}/>
+            <Route path="/evidence/ai" element={<AiEvidence/>}/>
+            <Route path="/evidence/pack" element={<AuditPack/>}/>
+
+            <Route path="/config/entities" element={<EntityMaster/>}/>
+            <Route path="/config/data-ingestion" element={<DataIngestion/>}/>
+            <Route path="/config/parties" element={<PartyMaster/>}/>
+            <Route path="/config/hierarchy" element={<Hierarchy/>}/>
+            <Route path="/config/sla-rules" element={<SlaRules/>}/>
+            <Route path="/config/escalation-matrix" element={<EscalationMatrix/>}/>
+            <Route path="/config/risk-rules" element={<RiskRules/>}/>
+            <Route path="/config/notifications" element={<NotificationSettings/>}/>
+            <Route path="/audit-trail" element={<AuditTrail/>}/>
+          </Route>
+          <Route path="*" element={<Navigate to="/workspace" replace/>}/>
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
+  );
+}

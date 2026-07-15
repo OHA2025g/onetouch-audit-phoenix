@@ -1,0 +1,913 @@
+"""Agent skills — deterministic multi-step planners with optional LLM brief polish later."""
+from __future__ import annotations
+
+from typing import Any, Callable, Dict, List
+from urllib.parse import quote
+
+from agents.tools import ToolContext
+
+
+ToolFn = Callable[[str, Dict[str, Any]], Dict[str, Any]]
+
+
+def run_skill(
+    agent: str,
+    params: Dict[str, Any],
+    tool: ToolFn,
+    ctx: ToolContext,
+) -> Dict[str, Any]:
+    handlers = {
+        "remediation": skill_remediation,
+        "prioritisation": skill_prioritisation,
+        "investigate": skill_investigate,
+        "evidence": skill_evidence,
+        "reason_intelligence": skill_reason_intelligence,
+        "ingestion": skill_ingestion,
+        "dq_gate": skill_dq_gate,
+        "controls_run": skill_controls_run,
+        "sla_watch": skill_sla_watch,
+        "ac_pack": skill_ac_pack,
+        "portfolio_qa": skill_portfolio_qa,
+        "nba": skill_nba,
+        "dunning": skill_dunning,
+        "ptp_monitor": skill_ptp_monitor,
+    }
+    fn = handlers.get(agent)
+    if not fn:
+        raise ValueError(f"Unknown agent: {agent}. Choose from {list(handlers)}")
+    return fn(params, tool, ctx)
+
+
+def skill_remediation(params: Dict[str, Any], tool: ToolFn, ctx: ToolContext) -> Dict[str, Any]:
+    top_n = int(params.get("top_n") or 5)
+    pack = tool("rank_remediation_pack", {"top_n": top_n})
+    items = pack.get("items") or []
+    insights = []
+    proposed: List[Dict[str, Any]] = []
+    fmt = ctx.fmt_inr
+
+    for item in items:
+        tid = item["task_id"]
+        blockers = item.get("blockers") or []
+        insights.append(
+            f"{tid} · {item.get('party')} · score {item.get('score')} · "
+            f"SLA {item.get('sla_consumed_pct')}% · {fmt(item.get('net_after_provision') or 0)}"
+        )
+        if "evidence_pending" in blockers or "sla_breached" in blockers:
+            proposed.append({
+                "title": f"Request evidence — {tid}",
+                "description": item.get("draft_message"),
+                "tool": "request_evidence",
+                "arguments": {
+                    "task_id": tid,
+                    "note": (
+                        f"Agent remediation pack: please upload missing evidence for {item.get('party')}. "
+                        f"SLA at {item.get('sla_consumed_pct')}%."
+                    ),
+                },
+                "href": item.get("href"),
+            })
+        if item.get("sla_consumed_pct", 0) >= 100 or "cfo_escalation" not in blockers and item.get("sla_consumed_pct", 0) >= 120:
+            if item.get("escalation_level") not in ("L4", "L5"):
+                proposed.append({
+                    "title": f"Escalate {tid} → L3+",
+                    "description": f"SLA {item.get('sla_consumed_pct')}% on {item.get('party')}",
+                    "tool": "escalate_task",
+                    "arguments": {
+                        "task_id": tid,
+                        "target_level": "L4" if item.get("sla_consumed_pct", 0) >= 120 else "L3",
+                        "reason": "Remediation orchestrator: SLA breach requires leadership attention",
+                    },
+                    "href": item.get("href"),
+                })
+        proposed.append({
+            "title": f"Notify owner — {tid}",
+            "description": item.get("draft_message"),
+            "tool": "add_comment",
+            "arguments": {
+                "task_id": tid,
+                "body": item.get("draft_message") or "Please prioritize this remediation item.",
+            },
+            "href": item.get("href"),
+        })
+
+    # Cap actions for demo usability
+    proposed = proposed[:12]
+    brief = (
+        f"Remediation pack ready: {len(items)} priority tasks. "
+        f"{sum(1 for i in items if 'evidence_pending' in (i.get('blockers') or []))} need evidence; "
+        f"{sum(1 for i in items if (i.get('sla_consumed_pct') or 0) >= 100)} breached SLA. "
+        f"Review and approve proposed actions."
+    )
+    return {
+        "brief": brief,
+        "insights": insights,
+        "proposed_actions": proposed,
+        "links": [
+            {"label": "Overdue Tasks", "path": "/tasks/overdue"},
+            {"label": "Escalation Center", "path": "/escalation"},
+            {"label": "Workflow Automation", "path": "/workflow"},
+            {"label": "Agent Workbench", "path": "/agents?section=remediation"},
+        ],
+        "pack": items,
+    }
+
+
+def skill_prioritisation(params: Dict[str, Any], tool: ToolFn, ctx: ToolContext) -> Dict[str, Any]:
+    horizon = params.get("horizon") or "daily"
+    top_n = int(params.get("top_n") or 15)
+    built = tool("build_priority_queue", {"horizon": horizon, "top_n": top_n})
+    queue = built.get("queue") or {}
+    items = queue.get("items") or []
+    fmt = ctx.fmt_inr
+    insights = [
+        f"Queue {queue.get('id')} · {horizon} · {len(items)} items",
+        "Score = exposure + ageing + risk + SLA + litigation + broken PTP − provision/deposit coverage",
+    ]
+    proposed: List[Dict[str, Any]] = []
+    for it in items[:5]:
+        insights.append(
+            f"#{it['rank']} {it.get('party')} score {it['score']} · "
+            f"SLA {it.get('sla_consumed_pct')}% · {fmt(it.get('net_after_provision') or 0)}"
+        )
+        tid = it.get("task_id")
+        if not tid:
+            continue
+        if (it.get("sla_consumed_pct") or 0) >= 100 and it.get("escalation_level") not in ("L4", "L5"):
+            proposed.append({
+                "title": f"Escalate priority #{it['rank']} — {tid}",
+                "description": f"Score {it['score']} · {it.get('party')}",
+                "tool": "escalate_task",
+                "arguments": {
+                    "task_id": tid,
+                    "target_level": "L3",
+                    "reason": f"Prioritisation agent ({horizon} queue rank {it['rank']})",
+                },
+                "href": it.get("href"),
+            })
+        if (it.get("sla_consumed_pct") or 0) >= 75:
+            proposed.append({
+                "title": f"Request evidence — {tid}",
+                "description": "High-priority queue item may lack pack",
+                "tool": "request_evidence",
+                "arguments": {
+                    "task_id": tid,
+                    "note": f"[Prioritisation] Rank #{it['rank']} — please confirm evidence for {it.get('party')}.",
+                },
+                "href": it.get("href"),
+            })
+    return {
+        "brief": (
+            f"{horizon.title()} collection queue ready ({len(items)} ranked). "
+            f"Top score {items[0]['score'] if items else 0}. Approve optional escalations/evidence requests."
+        ),
+        "insights": insights[:12],
+        "proposed_actions": proposed[:10],
+        "links": [
+            {"label": "Collection Queues", "path": "/collections/queues"},
+            {"label": "Workflow · Remediation", "path": "/workflow#remediation"},
+            {"label": "Overdue Tasks", "path": "/tasks/overdue"},
+        ],
+        "queue": queue,
+    }
+
+
+def skill_dq_gate(params: Dict[str, Any], tool: ToolFn, ctx: ToolContext) -> Dict[str, Any]:
+    audit = tool("run_dq_audit", {"source": params.get("source") or "store"})
+    gate = (audit.get("gate") or {})
+    ex = tool("list_dq_exceptions", {"severity": "critical", "limit": 20})
+    warn = tool("list_dq_exceptions", {"severity": "warn", "limit": 10})
+    s = audit.get("summary") or {}
+    insights = [
+        f"Gate status: {s.get('gate_status')} · blocked={s.get('blocked')}",
+        f"Critical {s.get('critical')} · Warn {s.get('warn')} · Info {s.get('info')}",
+    ]
+    for e in (ex.get("items") or [])[:8]:
+        insights.append(f"CRITICAL {e.get('code')}: {e.get('party')} — {e.get('message')}")
+    for e in (warn.get("items") or [])[:5]:
+        insights.append(f"WARN {e.get('code')}: {e.get('party')}")
+    proposed = []
+    if s.get("blocked") or (s.get("critical") or 0) > 0 or (s.get("warn") or 0) > 20:
+        proposed.append({
+            "title": "Notify controllers — DQ gate requires attention",
+            "description": f"Gate {s.get('gate_status')} with {s.get('critical')} critical / {s.get('warn')} warn",
+            "tool": "notify",
+            "arguments": {
+                "title": f"DQ gate {s.get('gate_status')}: {s.get('critical')} critical exceptions",
+                "type": "Data Quality",
+                "severity": "Critical" if s.get("blocked") else "High",
+                "recipients": ["Finance Controller", "Admin", "Group IA"],
+            },
+        })
+    return {
+        "brief": (
+            f"Data quality audit complete — gate {s.get('gate_status')}. "
+            f"{s.get('critical')} critical formula breaks; {s.get('warn')} warnings. "
+            + ("Write-agents are blocked until criticals clear." if s.get("blocked") else "No critical blocks.")
+        ),
+        "insights": insights[:14],
+        "proposed_actions": proposed,
+        "links": [
+            {"label": "DQ Exceptions", "path": "/dq/exceptions"},
+            {"label": "Excel Ingestion", "path": "/config/data-ingestion"},
+            {"label": "Workflow · Controls", "path": "/workflow#controls"},
+        ],
+        "gate": gate,
+    }
+
+
+def skill_controls_run(params: Dict[str, Any], tool: ToolFn, ctx: ToolContext) -> Dict[str, Any]:
+    controls = tool("list_controls", {})
+    ex = tool("list_exceptions", {"limit": 50})
+    dq = tool("run_dq_audit", {})
+    gate = tool("get_dq_gate", {})
+    open_ex = [e for e in (ex.get("items") or ex.get("exceptions") or []) if e.get("status") == "Open"]
+    # list_exceptions tool may return items differently - check
+    if not open_ex and isinstance(ex.get("items"), list):
+        open_ex = [e for e in ex["items"] if e.get("status") in ("Open", "open", None)][:30]
+    sev = {}
+    for e in open_ex:
+        s = e.get("severity") or e.get("priority") or "Medium"
+        sev[s] = sev.get(s, 0) + 1
+    insights = [
+        f"Control library: {controls.get('summary')}",
+        f"Open exceptions sampled: {len(open_ex)} · by severity {sev}",
+        f"DQ gate: {(gate.get('gate') or {}).get('status')} "
+        f"(critical {(gate.get('gate') or {}).get('critical', 0)})",
+        (dq.get("summary") or ""),
+    ]
+    proposed = []
+    tasks = tool("list_open_tasks", {"limit": 5})
+    for t in (tasks.get("items") or [])[:3]:
+        proposed.append({
+            "title": f"Controls follow-up note — {t['id']}",
+            "description": f"Link control health pass to {t.get('party')}",
+            "tool": "add_comment",
+            "arguments": {
+                "task_id": t["id"],
+                "body": "[Controls agent] Reviewed in controls health pass — confirm evidence and owner action.",
+            },
+            "href": t.get("href"),
+        })
+    if (gate.get("gate") or {}).get("blocked"):
+        proposed.append({
+            "title": "Notify — critical DQ blocking automation",
+            "description": "Critical formula exceptions open",
+            "tool": "notify",
+            "arguments": {
+                "title": "Controls health: DQ gate blocked",
+                "type": "Controls",
+                "severity": "Critical",
+                "recipients": ["Finance Controller", "Group IA"],
+            },
+        })
+    return {
+        "brief": (
+            f"Controls health pass: {len(open_ex)} open exceptions in sample, "
+            f"library size {(controls.get('items') or []).__len__()}. "
+            f"DQ gate {(gate.get('gate') or {}).get('status')}."
+        ),
+        "insights": [i for i in insights if i][:12],
+        "proposed_actions": proposed[:6],
+        "links": [
+            {"label": "Control Library", "path": "/controls/library"},
+            {"label": "Failed Controls", "path": "/controls/failed"},
+            {"label": "Exceptions", "path": "/exceptions"},
+            {"label": "DQ Exceptions", "path": "/dq/exceptions"},
+            {"label": "Workflow · Controls", "path": "/workflow#controls"},
+        ],
+    }
+
+
+def skill_reason_intelligence(params: Dict[str, Any], tool: ToolFn, ctx: ToolContext) -> Dict[str, Any]:
+    pid = params.get("party_id")
+    classifications = []
+    insights = []
+    proposed: List[Dict[str, Any]] = []
+    if pid:
+        targets = [{"id": pid}]
+    else:
+        search = tool("search_parties", {"q": "", "limit": 40, "missing_reason": True})
+        targets = search.get("items") or []
+        if not targets:
+            # fallback: any parties
+            search = tool("search_parties", {"q": "", "limit": 25})
+            targets = search.get("items") or []
+
+    for p in targets[:15]:
+        c = tool("classify_party_reason", {"party_id": p["id"]})
+        rec = c.get("classification") or {}
+        if not rec:
+            continue
+        classifications.append(rec)
+        insights.append(
+            f"{rec.get('party')}: {rec.get('code')} · conf {rec.get('confidence')} · {rec.get('status')}"
+        )
+
+    needs = [c for c in classifications if c.get("status") == "needs_review"]
+    high = [c for c in classifications if c.get("confidence", 0) >= 0.7]
+    if needs:
+        proposed.append({
+            "title": f"Notify IA — {len(needs)} reasons need review",
+            "description": "Low-confidence or missing reason classifications",
+            "tool": "notify",
+            "arguments": {
+                "title": f"Reason intelligence: {len(needs)} items need review",
+                "type": "Evidence",
+                "severity": "Medium",
+                "recipients": ["Group IA", "Finance Controller"],
+            },
+        })
+    # optional comment on a related open task for first high-confidence
+    for rec in high[:3]:
+        tasks = tool("list_open_tasks", {"limit": 20})
+        match = next((t for t in (tasks.get("items") or []) if t.get("party") == rec.get("party")), None)
+        if match:
+            proposed.append({
+                "title": f"Post classification — {match['id']}",
+                "description": f"{rec.get('code')} ({rec.get('confidence')})",
+                "tool": "add_comment",
+                "arguments": {
+                    "task_id": match["id"],
+                    "body": (
+                        f"[Reason intelligence] Proposed class `{rec.get('code')}` "
+                        f"(confidence {rec.get('confidence')}): {rec.get('proposed_reason')}"
+                    ),
+                },
+                "href": match.get("href"),
+            })
+
+    return {
+        "brief": (
+            f"Classified {len(classifications)} parties — {len(high)} high-confidence, "
+            f"{len(needs)} need review."
+        ),
+        "insights": insights[:15],
+        "proposed_actions": proposed[:8],
+        "links": [
+            {"label": "Reason Review", "path": "/reasons"},
+            {"label": "Party Register", "path": "/parties"},
+            {"label": "Missing Evidence Report", "path": "/exceptions"},
+            {"label": "Workflow · Evidence", "path": "/workflow#evidence"},
+        ],
+        "classifications": classifications[:20],
+    }
+
+
+def skill_investigate(params: Dict[str, Any], tool: ToolFn, ctx: ToolContext) -> Dict[str, Any]:
+    insights: List[str] = []
+    links: List[Dict[str, str]] = []
+    proposed: List[Dict[str, Any]] = []
+
+    entity = params.get("entity")
+    band = params.get("band")
+    kpi_key = params.get("kpi_key")
+
+    if entity or band:
+        heat = tool("heatmap_drill", {"entity": entity, "band": band})
+        insights.extend(heat.get("insights") or [])
+        insights.append(f"Scope count: {heat.get('value')} parties")
+        for d in (heat.get("top_drivers") or [])[:5]:
+            insights.append(
+                f"Driver: {d.get('party')} · {d.get('risk_band')} · score {d.get('risk_score')} · "
+                f"{ctx.fmt_inr(d.get('net_after_provision') or 0)}"
+            )
+        qs = []
+        if entity:
+            qs.append(f"entity={quote(str(entity))}")
+        if band:
+            qs.append(f"band={quote(str(band))}")
+        links.append({"label": "Heatmap drill", "path": "/risk-heatmap/drill?" + "&".join(qs)})
+        # Suggest following open tasks for top party
+        for d in (heat.get("top_drivers") or [])[:3]:
+            pid = d.get("id")
+            if not pid:
+                continue
+            ex = tool("list_exceptions", {"party_id": pid})
+            if (ex.get("total") or 0) > 0:
+                insights.append(f"{d.get('party')}: {ex.get('total')} open exceptions")
+
+    if kpi_key:
+        kpi = tool("kpi_drill", {"kpi_key": kpi_key, "entity": entity})
+        insights.extend(kpi.get("insights") or [])
+        links.append({"label": f"KPI · {kpi_key}", "path": f"/kpi/{kpi_key}"})
+        for d in (kpi.get("top_drivers") or [])[:5]:
+            if d.get("href"):
+                insights.append(f"Top: {d.get('party') or d.get('id')} → {d.get('href')}")
+
+    if not entity and not band and not kpi_key:
+        kpis = tool("cfo_kpis", {})
+        k = kpis.get("kpis") or {}
+        insights.append(f"Exposure >360d: {ctx.fmt_inr(k.get('exposure_360') or 0)}")
+        insights.append(f"High-risk cases: {k.get('high_risk_cases')}")
+        insights.append(f"SLA breached tasks: {k.get('sla_breached')}")
+        insights.append(f"CFO escalations: {k.get('cfo_escalations')}")
+        links.append({"label": "CFO Command Center", "path": "/cfo"})
+        links.append({"label": "Risk Heatmap", "path": "/risk-heatmap"})
+
+    rules = tool("list_risk_rules", {})
+    insights.append("Risk factors considered: " + "; ".join((rules.get("rules") or [])[:4]))
+
+    # Recommend reviewing related open tasks when investigation finds heat
+    breached = tool("list_open_tasks", {"sla": "breached", "limit": 5})
+    for t in (breached.get("items") or [])[:3]:
+        if entity and t.get("entity") and str(entity) not in str(t.get("entity")) and str(entity) not in str(t.get("entity_name") or ""):
+            # loose filter later
+            pass
+        proposed.append({
+            "title": f"Open investigation note on {t['id']}",
+            "description": f"Link investigation brief to breached task {t.get('party')}",
+            "tool": "add_comment",
+            "arguments": {
+                "task_id": t["id"],
+                "body": f"[Investigation agent] Review in context of {entity or kpi_key or 'portfolio'} — SLA {t.get('sla_consumed_pct')}%.",
+            },
+            "href": t.get("href"),
+        })
+
+    brief = "Investigation brief ready. " + (insights[0] if insights else "See findings below.")
+    if entity and band:
+        brief = f"Investigation: {entity} × {band}. " + brief
+    elif kpi_key:
+        brief = f"Investigation: KPI {kpi_key}. " + brief
+
+    return {
+        "brief": brief,
+        "insights": insights[:12],
+        "proposed_actions": proposed[:5],
+        "links": links,
+    }
+
+
+def skill_evidence(params: Dict[str, Any], tool: ToolFn, ctx: ToolContext) -> Dict[str, Any]:
+    tid = params.get("task_id")
+    if not tid:
+        # Pick a task with pending evidence
+        pending = tool("list_open_tasks", {"evidence": "pending", "limit": 1})
+        items = pending.get("items") or []
+        if not items:
+            return {
+                "brief": "No open tasks with pending evidence.",
+                "insights": [],
+                "proposed_actions": [],
+                "links": [{"label": "Evidence Hub", "path": "/evidence"}],
+            }
+        tid = items[0]["id"]
+
+    detail = tool("get_task", {"task_id": tid})
+    ev = tool("list_task_evidence", {"task_id": tid})
+    scored = tool("score_evidence_pack", {"task_id": tid})
+    t = detail.get("task") or {}
+    insights = [
+        scored.get("narrative") or scored.get("summary"),
+        f"Required: {', '.join(ev.get('required') or []) or '—'}",
+        f"Files on task: {len(ev.get('items') or [])}",
+    ]
+    proposed: List[Dict[str, Any]] = []
+    rec = scored.get("recommendation")
+    if rec == "accept":
+        proposed.append({
+            "title": f"Accept evidence pack — {tid}",
+            "description": scored.get("narrative"),
+            "tool": "mark_evidence_reviewed",
+            "arguments": {
+                "task_id": tid,
+                "decision": "accepted",
+                "score": scored.get("score"),
+                "note": scored.get("narrative"),
+            },
+            "href": f"/tasks/{tid}",
+        })
+    else:
+        proposed.append({
+            "title": f"Request re-upload / evidence — {tid}",
+            "description": f"Gaps: {', '.join(scored.get('gaps') or []) or 'incomplete pack'}",
+            "tool": "request_evidence",
+            "arguments": {
+                "task_id": tid,
+                "note": (
+                    f"Evidence pack insufficient (score {scored.get('score')}). "
+                    f"Please provide: {', '.join(scored.get('gaps') or ev.get('required') or ['supporting documents'])}."
+                ),
+            },
+            "href": f"/tasks/{tid}",
+        })
+    proposed.append({
+        "title": f"Add reviewer note — {tid}",
+        "description": "Post scoring narrative as task comment",
+        "tool": "add_comment",
+        "arguments": {"task_id": tid, "body": f"[Evidence agent] {scored.get('narrative')}"},
+        "href": f"/tasks/{tid}",
+    })
+
+    return {
+        "brief": f"Evidence pack review for {tid} ({t.get('party')}). Recommend: {rec}.",
+        "insights": insights,
+        "proposed_actions": proposed,
+        "links": [
+            {"label": "Task detail", "path": f"/tasks/{tid}"},
+            {"label": "AI Evidence", "path": "/evidence/ai"},
+            {"label": "Evidence Review", "path": "/evidence/review"},
+        ],
+    }
+
+
+def skill_ingestion(params: Dict[str, Any], tool: ToolFn, ctx: ToolContext) -> Dict[str, Any]:
+    sessions = tool("list_ingestion_sessions", {})
+    sid = params.get("session_id")
+    if not sid and (sessions.get("items") or []):
+        sid = sessions["items"][0].get("id")
+    validation = tool("get_ingestion_validation", {"session_id": sid} if sid else {})
+    fixes = tool("propose_ingestion_fixes", {})
+    val = validation.get("validation") or {}
+    errors = val.get("errors") or []
+    warnings = val.get("warnings") or []
+    insights = [f"Error: {e}" for e in errors[:5]] + [f"Warning: {w}" for w in warnings[:3]]
+    if not insights:
+        insights = ["No critical validation errors in session (or no session loaded).", "Review proposed mapping hygiene fixes below."]
+    proposed = []
+    for fix in (fixes.get("fixes") or []):
+        proposed.append({
+            "title": fix.get("fix"),
+            "description": f"Suggested action: {fix.get('action')}",
+            "tool": "add_comment",  # no destructive ingest write without UI commit
+            "arguments": {
+                "task_id": params.get("anchor_task_id") or "",
+                "body": f"[Ingestion agent] {fix.get('fix')}",
+            },
+            "requires_approval": True,
+            "status": "pending" if params.get("anchor_task_id") else "pending",
+            "meta": fix,
+        })
+    # If no task to comment, keep actions as informational notify
+    clean_proposed = []
+    for p in proposed:
+        if not p["arguments"].get("task_id"):
+            clean_proposed.append({
+                "title": p["title"],
+                "description": p["description"],
+                "tool": "notify",
+                "arguments": {
+                    "title": f"Ingestion fix: {p['title'][:60]}",
+                    "type": "Ingestion",
+                    "severity": "Medium",
+                    "recipients": ["Finance Controller", "Admin"],
+                },
+            })
+        else:
+            clean_proposed.append(p)
+
+    return {
+        "brief": (
+            f"Ingestion DQ agent reviewed session {sid or 'n/a'}: "
+            f"{len(errors)} errors, {len(warnings)} warnings, {len(clean_proposed)} recommended fixes."
+        ),
+        "insights": insights,
+        "proposed_actions": clean_proposed,
+        "links": [
+            {"label": "Excel Data Ingestion", "path": "/config/data-ingestion"},
+            {"label": "Entity Master", "path": "/config/entities"},
+        ],
+    }
+
+
+def skill_sla_watch(params: Dict[str, Any], tool: ToolFn, ctx: ToolContext) -> Dict[str, Any]:
+    status = tool("get_sla_status", {})
+    preview = tool("run_sla_monitor_preview", {})
+    dept = tool("dept_performance", {})
+    breached = tool("list_open_tasks", {"sla": "breached", "limit": 8})
+    st = status.get("status") or {}
+    insights = [
+        f"On track {st.get('on_track')} · Warning {st.get('warning')} · Pre-breach {st.get('pre_breach')} · "
+        f"Breached {st.get('breached')} · Critical {st.get('critical_breach')}",
+        preview.get("summary") or "",
+    ]
+    for d in (dept.get("items") or [])[:5]:
+        insights.append(f"Dept {d['department']}: {d['breached']} breached / {d['open']} open")
+
+    proposed: List[Dict[str, Any]] = []
+    for t in (breached.get("items") or [])[:5]:
+        if t.get("escalation_level") in ("L0", "L1", "L2"):
+            proposed.append({
+                "title": f"Escalate breached {t['id']}",
+                "description": f"{t.get('party')} SLA {t.get('sla_consumed_pct')}%",
+                "tool": "escalate_task",
+                "arguments": {
+                    "task_id": t["id"],
+                    "target_level": "L3",
+                    "reason": "SLA watcher: open task past due date",
+                },
+                "href": t.get("href"),
+            })
+        proposed.append({
+            "title": f"Notify TL — {t['id']}",
+            "description": "Send SLA breach alert",
+            "tool": "notify",
+            "arguments": {
+                "task_id": t["id"],
+                "title": f"SLA breached — {t.get('party', '')[:40]}",
+                "type": "SLA Breached",
+                "severity": "Critical",
+                "recipients": ["Team Lead", "Department Head"],
+            },
+            "href": t.get("href"),
+        })
+
+    return {
+        "brief": (
+            f"SLA watcher: {st.get('breached', 0)} breached and {st.get('critical_breach', 0)} critical. "
+            f"{len(proposed)} actions proposed for approval."
+        ),
+        "insights": [i for i in insights if i][:10],
+        "proposed_actions": proposed[:10],
+        "links": [
+            {"label": "SLA Tracker", "path": "/sla"},
+            {"label": "Escalation Center", "path": "/escalation"},
+            {"label": "Overdue", "path": "/tasks/overdue"},
+        ],
+    }
+
+
+def skill_ac_pack(params: Dict[str, Any], tool: ToolFn, ctx: ToolContext) -> Dict[str, Any]:
+    ac = tool("audit_committee_report", {})
+    kpis = tool("cfo_kpis", {})
+    gaps = tool("provision_gaps", {})
+    esc = tool("list_open_tasks", {"escalation": "L3+", "limit": 10})
+    gate = tool("get_dq_gate", {})
+    g = gate.get("gate") or {}
+    k = kpis.get("kpis") or {}
+    fmt = ctx.fmt_inr
+    promises = tool("list_promises", {"limit": 100})
+    broken = [p for p in (promises.get("items") or []) if p.get("status") == "broken"]
+    open_ptp = [p for p in (promises.get("items") or []) if p.get("status") == "open"]
+    insights = [
+        f"Litigation parties: {ac.get('litigation_count')} · exposure {fmt(ac.get('litigation_exposure') or 0)}",
+        f"F&F parties: {ac.get('fnf_count')} · exposure {fmt(ac.get('fnf_exposure') or 0)}",
+        f"Missing reason/IA parties: {ac.get('missing_evidence_parties')}",
+        f"Portfolio net after provision: {fmt(k.get('net_after_provision') or 0)}",
+        f"High-risk cases: {k.get('high_risk_cases')} · CFO escalations: {k.get('cfo_escalations')}",
+        f"Top provision gaps: {len(gaps.get('items') or [])} parties flagged",
+        f"DQ gate: {g.get('status', 'unknown')} · critical {g.get('critical', '—')} · warn {g.get('warn', '—')}",
+        f"PTP: {len(open_ptp)} open · {len(broken)} broken (feeds collection priority)",
+    ]
+    questions = [
+        "Which High/VH mall concentrations have remediation owners named this week?",
+        "Is provision adequate vs aged >360 exposure for top gaps?",
+        "What is timeline to clear L3–L5 escalations?",
+        "Have critical data-quality formula breaks been cleared before committee decisions?",
+        "Which broken promises are still without escalation?",
+    ]
+    proposed = [{
+        "title": "Notify Audit Committee — pack ready",
+        "description": "Send draft pack notification to AC distribution",
+        "tool": "notify",
+        "arguments": {
+            "title": "Audit Committee pack draft ready for review",
+            "type": "Audit Committee",
+            "severity": "High",
+            "recipients": ["Audit Committee", "Group IA Head", "CFO"],
+        },
+    }]
+    brief = (
+        "Audit Committee pack assembled from live STORE: litigation, F&F, provision gaps, "
+        f"DQ gate ({g.get('status', 'n/a')}), PTP ({len(broken)} broken), "
+        f"and {len(esc.get('items') or [])} CFO-level escalations."
+    )
+    return {
+        "brief": brief,
+        "insights": insights + [f"Q: {q}" for q in questions],
+        "proposed_actions": proposed,
+        "links": [
+            {"label": "Audit Committee Pack", "path": "/audit-committee"},
+            {"label": "Litigation Tracker", "path": "/litigation"},
+            {"label": "F&F Tracker", "path": "/fnf"},
+            {"label": "Provision Adequacy", "path": "/provision"},
+            {"label": "DQ Exceptions", "path": "/dq/exceptions"},
+            {"label": "Promises (PTP)", "path": "/collections/promises"},
+        ],
+        "appendix": {
+            "provision_gaps": (gaps.get("items") or [])[:10],
+            "escalations": esc.get("items") or [],
+            "dq_gate": g,
+            "ptp": {"open": len(open_ptp), "broken": len(broken), "broken_items": broken[:8]},
+        },
+    }
+
+
+def skill_portfolio_qa(params: Dict[str, Any], tool: ToolFn, ctx: ToolContext) -> Dict[str, Any]:
+    question = (params.get("question") or "").strip() or "Summarize portfolio risk and SLA pressure"
+    q = question.lower()
+    insights: List[str] = []
+    links: List[Dict[str, str]] = []
+
+    kpis = tool("cfo_kpis", {})
+    k = kpis.get("kpis") or {}
+    fmt = ctx.fmt_inr
+
+    # Simple intent routing over tools (deterministic; no invented history)
+    if any(w in q for w in ("heatmap", "risk band", "very high", "critical", "high band")):
+        band = "Very High" if "very high" in q else ("Critical" if "critical" in q else ("High" if "high" in q else None))
+        heat = tool("heatmap_drill", {"band": band} if band else {"band": "High"})
+        insights.extend(heat.get("insights") or [])
+        links.append({"label": "Risk Heatmap", "path": "/risk-heatmap"})
+    if any(w in q for w in ("sla", "breach", "overdue", "escalat")):
+        sla = tool("get_sla_status", {})
+        st = sla.get("status") or {}
+        insights.append(
+            f"SLA funnel — breached {st.get('breached')}, critical {st.get('critical_breach')}, "
+            f"pre-breach {st.get('pre_breach')}"
+        )
+        tasks = tool("list_open_tasks", {"sla": "breached", "limit": 5})
+        for t in tasks.get("items") or []:
+            insights.append(f"Breached: {t['id']} {t.get('party')} · {t.get('department')} · owner {t.get('current_owner')}")
+        links.append({"label": "SLA Tracker", "path": "/sla"})
+    if any(w in q for w in ("exposure", "ageing", "360", "provision", "net")):
+        insights.append(f"Total debtor ageing {fmt(k.get('total_debtor_ageing') or 0)}")
+        insights.append(f"Net after provision {fmt(k.get('net_after_provision') or 0)}")
+        insights.append(f"Exposure >360d {fmt(k.get('exposure_360') or 0)}")
+        if "360" in q or "ageing" in q:
+            kpi = tool("kpi_drill", {"kpi_key": "exposure_360"})
+            insights.extend((kpi.get("insights") or [])[:3])
+            links.append({"label": "Exposure >360 deep dive", "path": "/kpi/exposure_360"})
+        if "provision" in q:
+            links.append({"label": "Provision Adequacy", "path": "/provision"})
+    if any(w in q for w in ("department", "collections", "leasing", "finance", "owner")):
+        dept = tool("dept_performance", {})
+        for d in (dept.get("items") or [])[:6]:
+            insights.append(f"{d['department']}: open {d['open']}, breached {d['breached']}")
+    if any(w in q for w in ("party", "tenant", "who is")):
+        search = tool("search_parties", {"q": question.split()[-1] if question.split() else "", "limit": 5})
+        for p in search.get("items") or []:
+            insights.append(
+                f"{p.get('party')} · {p.get('entity_name') or p.get('entity')} · "
+                f"{p.get('risk_band')} · {fmt(p.get('net_after_provision') or 0)}"
+            )
+
+    if not insights:
+        insights = [
+            f"Open tasks {k.get('open_tasks')} · open exceptions {k.get('open_exceptions')}",
+            f"High-risk cases {k.get('high_risk_cases')} · CFO escalations {k.get('cfo_escalations')}",
+            f"Net after provision {fmt(k.get('net_after_provision') or 0)} · >360d {fmt(k.get('exposure_360') or 0)}",
+            "Ask about SLA, heatmap bands, exposure/provision, departments, or a party name.",
+        ]
+        links.append({"label": "CFO Command Center", "path": "/cfo"})
+
+    return {
+        "brief": f"Q: {question}",
+        "insights": insights[:15],
+        "proposed_actions": [],  # read-only
+        "links": links or [{"label": "CFO Command Center", "path": "/cfo"}],
+        "answer": "\n".join(insights[:8]),
+    }
+
+
+def skill_nba(params: Dict[str, Any], tool: ToolFn, ctx: ToolContext) -> Dict[str, Any]:
+    tid = params.get("task_id")
+    limit = int(params.get("limit") or 12)
+    built = tool("recommend_nba", {"task_id": tid, "limit": limit} if tid else {"limit": limit})
+    items = built.get("items") or []
+    insights = [f"Generated {len(items)} next-best-action recommendations"]
+    proposed: List[Dict[str, Any]] = []
+    for rec in items[:10]:
+        insights.append(
+            f"{rec.get('task_id')} · {rec.get('action_type')} → {rec.get('owner_role')} "
+            f"due {rec.get('due_date')} · conf {rec.get('confidence')} · {rec.get('rationale')}"
+        )
+        proposed.append({
+            "title": f"Execute NBA — {rec.get('action_type')} · {rec.get('task_id')}",
+            "description": rec.get("rationale") or rec.get("action_type"),
+            "tool": "execute_nba",
+            "arguments": {"nba_id": rec["id"]},
+            "href": f"/tasks/{rec.get('task_id')}" if rec.get("task_id") else "/collections/nba",
+        })
+        if rec.get("action_type") in ("escalate", "route_legal", "payment_request"):
+            proposed.append({
+                "title": f"Create follow-up task — {rec.get('task_id')}",
+                "description": f"Spawn owned task for {rec.get('action_type')}",
+                "tool": "create_task_from_recommendation",
+                "arguments": {"nba_id": rec["id"], "task_id": rec.get("task_id")},
+                "href": f"/tasks/{rec.get('task_id')}" if rec.get("task_id") else "/tasks",
+            })
+    return {
+        "brief": (
+            f"NBA policy pass complete ({len(items)} proposals). "
+            "Approve to execute comments / escalations / evidence / draft dunning — HITL only."
+        ),
+        "insights": insights[:14],
+        "proposed_actions": proposed[:12],
+        "links": [
+            {"label": "NBA queue", "path": "/collections/nba"},
+            {"label": "Promises (PTP)", "path": "/collections/promises"},
+            {"label": "Comms drafts", "path": "/collections/comms"},
+            {"label": "Workflow · Remediation", "path": "/workflow#remediation"},
+        ],
+        "items": items,
+    }
+
+
+def skill_dunning(params: Dict[str, Any], tool: ToolFn, ctx: ToolContext) -> Dict[str, Any]:
+    template_key = params.get("template_key") or "reminder_soft"
+    tid = params.get("task_id")
+    limit = int(params.get("limit") or 8)
+    tpls = tool("list_comm_templates", {})
+    insights = [f"{len(tpls.get('templates') or [])} active templates available"]
+
+    targets = []
+    if tid:
+        targets = [tid]
+    else:
+        open_t = tool("list_open_tasks", {"sla": "pre_breach"})
+        targets = [t["id"] for t in (open_t.get("items") or [])[:limit]]
+        if not targets:
+            open_t = tool("list_open_tasks", {})
+            targets = [t["id"] for t in (open_t.get("items") or [])[:limit]]
+
+    drafted = []
+    proposed: List[Dict[str, Any]] = []
+    for task_id in targets:
+        d = tool("draft_comm", {"template_key": template_key, "task_id": task_id})
+        if not d.get("ok"):
+            continue
+        com = d.get("communication") or {}
+        drafted.append(com)
+        insights.append(f"Draft {com.get('id')} · {template_key} · {task_id} · {com.get('party')}")
+        proposed.append({
+            "title": f"Deliver dunning draft — {com.get('id')}",
+            "description": com.get("subject") or template_key,
+            "tool": "deliver_comm",
+            "arguments": {"comm_id": com["id"]},
+            "href": f"/tasks/{task_id}",
+        })
+
+    return {
+        "brief": (
+            f"Comms & dunning: {len(drafted)} drafts using `{template_key}`. "
+            "Approve to deliver as task comment + in-app notify (no external email send)."
+        ),
+        "insights": insights[:12],
+        "proposed_actions": proposed[:10],
+        "links": [
+            {"label": "Comms drafts", "path": "/collections/comms"},
+            {"label": "NBA", "path": "/collections/nba"},
+            {"label": "Agent Workbench", "path": "/agents?agent=dunning&section=remediation"},
+        ],
+        "drafts": drafted,
+    }
+
+
+def skill_ptp_monitor(params: Dict[str, Any], tool: ToolFn, ctx: ToolContext) -> Dict[str, Any]:
+    scanned = tool("monitor_promises", {})
+    broken = tool("list_promises", {"status": "broken", "limit": 30})
+    open_p = tool("list_promises", {"status": "open", "limit": 20})
+    newly = scanned.get("newly_broken") or 0
+    items = broken.get("items") or []
+    insights = [
+        f"Monitor scanned {scanned.get('scanned', 0)} promises · newly broken {newly}",
+        f"Open PTPs: {len(open_p.get('items') or [])} · Broken on file: {len(items)}",
+    ]
+    proposed: List[Dict[str, Any]] = []
+    for p in items[:8]:
+        insights.append(
+            f"BROKEN {p.get('id')} · {p.get('party')} · promised {p.get('promised_date')} · task {p.get('task_id')}"
+        )
+        tid = p.get("task_id")
+        if tid:
+            proposed.append({
+                "title": f"Comment broken PTP — {p.get('id')}",
+                "description": f"{p.get('party')} past due {p.get('promised_date')}",
+                "tool": "add_comment",
+                "arguments": {
+                    "task_id": tid,
+                    "body": (
+                        f"[PTP Monitor] Promise {p.get('id')} is broken "
+                        f"(promised {p.get('promised_date')}). Re-engage owner / escalate."
+                    ),
+                },
+                "href": f"/tasks/{tid}",
+            })
+            if p.get("task_id"):
+                proposed.append({
+                    "title": f"Escalate after broken PTP — {tid}",
+                    "description": "Broken promise increases collection priority",
+                    "tool": "escalate_task",
+                    "arguments": {
+                        "task_id": tid,
+                        "target_level": "L3",
+                        "reason": f"Broken promise {p.get('id')}",
+                    },
+                    "href": f"/tasks/{tid}",
+                })
+    return {
+        "brief": (
+            f"PTP monitor complete — {newly} newly marked broken. "
+            "Broken promises feed priority scoring on the next queue build."
+        ),
+        "insights": insights[:12],
+        "proposed_actions": proposed[:10],
+        "links": [
+            {"label": "Promises", "path": "/collections/promises"},
+            {"label": "Collection Queues", "path": "/collections/queues"},
+            {"label": "NBA", "path": "/collections/nba"},
+        ],
+        "monitor": scanned,
+    }

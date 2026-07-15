@@ -1,0 +1,95 @@
+import React, { useState } from "react";
+import { useAuth } from "../lib/auth";
+import { useNavigate } from "react-router-dom";
+
+const QUICK = [
+  { email: "cfo@onetouch.audit", role: "CFO", name: "Marion Acheson" },
+  { email: "ia.head@onetouch.audit", role: "Group IA Head", name: "Priya Sharma" },
+  { email: "dh.finance@onetouch.audit", role: "Department Head", name: "Arun Desai" },
+  { email: "tl.collections@onetouch.audit", role: "Team Lead", name: "Sneha Iyer" },
+  { email: "delegate1@onetouch.audit", role: "Delegate", name: "Karan Reddy" },
+  { email: "audit.committee@onetouch.audit", role: "Audit Committee", name: "R. Subramanian" },
+  { email: "ext.audit@onetouch.audit", role: "External Auditor", name: "Sanjay Gupta" },
+  { email: "admin@onetouch.audit", role: "Admin", name: "System Admin" },
+];
+
+export default function Login() {
+  const { login, loading } = useAuth();
+  const nav = useNavigate();
+  const [email, setEmail] = useState("cfo@onetouch.audit");
+  const [password, setPassword] = useState("demo123");
+  const [err, setErr] = useState("");
+
+  const submit = async (e) => {
+    e.preventDefault(); setErr("");
+    try {
+      await login(email, password);
+      nav("/workspace");
+    } catch (ex) { setErr("Invalid credentials. Try demo123."); }
+  };
+
+  return (
+    <div className="min-h-screen bg-grid flex">
+      <div className="w-full max-w-[1200px] mx-auto grid grid-cols-1 lg:grid-cols-5 gap-0 self-center">
+        <div className="lg:col-span-3 p-10 lg:p-16">
+          <div className="mono text-[10px] uppercase tracking-[0.2em] text-emerald-700 flex items-center gap-1.5 mb-8">
+            <span className="inline-block w-1.5 h-1.5 bg-emerald-500 rounded-full pulse-dot"/> ENTERPRISE · LIVE
+          </div>
+          <h1 className="font-serif-display text-[64px] leading-[0.95] tracking-tight">
+            Receivables<br/>Assurance &<br/><span className="text-blue-700">Action</span> Command.
+          </h1>
+          <p className="text-slate-600 mt-6 max-w-md text-[15px] leading-relaxed">
+            CFO-grade exposure control tower. Continuous control testing, exception routing, SLA-bound remediation, AI evidence review and audit committee reporting — one workspace.
+          </p>
+          <div className="mt-10 grid grid-cols-3 gap-6 max-w-md">
+            <Stat label="Total Exposure" value="₹179.95 Cr"/>
+            <Stat label=">360 days" value="₹46.64 Cr"/>
+            <Stat label="Considered parties" value="307"/>
+          </div>
+        </div>
+        <div className="lg:col-span-2 p-10 lg:p-12 bg-white border-l border-slate-200">
+          <div className="eyebrow mb-2">Sign in</div>
+          <h2 className="text-2xl font-medium tracking-tight mb-6">Access the platform</h2>
+          <form onSubmit={submit} className="space-y-4" data-testid="login-form">
+            <Field label="Work email">
+              <input data-testid="login-email" value={email} onChange={e => setEmail(e.target.value)} className="w-full border border-slate-300 px-3 py-2 text-sm focus:border-blue-700 outline-none"/>
+            </Field>
+            <Field label="Password">
+              <input data-testid="login-password" type="password" value={password} onChange={e => setPassword(e.target.value)} className="w-full border border-slate-300 px-3 py-2 text-sm focus:border-blue-700 outline-none"/>
+            </Field>
+            {err && <div className="mono text-[11px] text-red-600 uppercase">{err}</div>}
+            <button data-testid="login-submit" disabled={loading} className="w-full bg-blue-700 hover:bg-blue-800 text-white text-sm py-2.5 mono uppercase tracking-wider">{loading ? "Signing in…" : "Sign in →"}</button>
+          </form>
+          <div className="eyebrow mt-8 mb-2">Quick demo access</div>
+          <div className="grid grid-cols-2 gap-1.5">
+            {QUICK.map(q => (
+              <button
+                key={q.email}
+                data-testid={`quick-login-${q.role.replace(/\s+/g, '-').toLowerCase()}`}
+                onClick={async () => { await login(q.email, "demo123"); nav("/workspace"); }}
+                className="text-left border border-slate-200 px-3 py-2 hover:border-blue-700 hover:bg-blue-50/30"
+              >
+                <div className="mono text-[10px] uppercase text-slate-500">{q.role}</div>
+                <div className="text-xs mt-0.5">{q.name}</div>
+              </button>
+            ))}
+          </div>
+          <div className="mono text-[10px] text-slate-400 mt-6 uppercase">All demo users · password: demo123</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const Field = ({ label, children }) => (
+  <label className="block">
+    <span className="eyebrow block mb-1">{label}</span>
+    {children}
+  </label>
+);
+const Stat = ({ label, value }) => (
+  <div>
+    <div className="eyebrow">{label}</div>
+    <div className="font-serif-display text-2xl mt-1">{value}</div>
+  </div>
+);
