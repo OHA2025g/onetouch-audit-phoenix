@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "@/lib/api";
 import { SectionHeader, Card, StatusPill } from "@/components/Atoms";
-import { Loading } from "@/pages/Cfo";
+import { Loading, LoadError } from "@/components/Loading";
 import { DataTable } from "@/components/DataTable";
 import { Bot, CheckCircle2, XCircle } from "lucide-react";
 import { toast } from "sonner";

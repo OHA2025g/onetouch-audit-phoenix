@@ -47,7 +47,7 @@ function AgentExplainer({ meta }) {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <MetaBlock icon={Target} title="Purpose — why it exists">
+        <MetaBlock icon={Target} title="Purpose - why it exists">
           {meta.purpose}
         </MetaBlock>
         <MetaBlock icon={Flag} title="What you achieve by running it">
@@ -204,7 +204,7 @@ function AgentRunCard({ run, meta, onApprove, onReject, busy }) {
           <ul className="mt-2 space-y-1 pl-2 border-l border-slate-200">
             {run.steps.map((s, i) => (
               <li key={`${s.at}-${i}`}>
-                <span className="uppercase text-slate-400">{s.type}</span> — {s.summary}
+                <span className="uppercase text-slate-400">{s.type}</span> - {s.summary}
               </li>
             ))}
           </ul>
@@ -285,7 +285,7 @@ export default function AgentsWorkbench() {
       const r = await api.post("/agents/run", { agent, goal, params });
       setActive(r.data.run);
       if (r.data.run?.status === "failed" && r.data.run?.error === "preflight_failed") {
-        toast.error("Blocked by DQ gate — run Data Quality Gate first");
+        toast.error("Blocked by DQ gate - run Data Quality Gate first");
       } else {
         toast.success(`${selected.label}: run complete`);
       }
@@ -302,7 +302,7 @@ export default function AgentsWorkbench() {
     try {
       const r = await api.post(`/agents/runs/${runId}/approve`, {});
       setActive(r.data.run);
-      toast.success("Approved — actions executed");
+      toast.success("Approved - actions executed");
       loadRuns();
     } catch (e) {
       toast.error(e.response?.data?.detail || "Approve failed");
@@ -410,7 +410,7 @@ export default function AgentsWorkbench() {
                 <div className="text-sm font-medium leading-snug">{a.label}</div>
                 <div className="text-xs text-slate-500 mt-1 leading-relaxed">{a.short || a.description}</div>
                 <div className="mono text-[9px] uppercase text-slate-400 mt-1.5">
-                  {a.section || "—"} · {a.read_only ? "Read-only" : "Needs approval"} · {a.id}
+                  {a.section || "-"} · {a.read_only ? "Read-only" : "Needs approval"} · {a.id}
                 </div>
               </button>
             ))}
@@ -437,7 +437,7 @@ export default function AgentsWorkbench() {
             )}
             {agent === "evidence" && (
               <div>
-                <label className="mono text-[10px] uppercase text-slate-500">Task ID (optional — leaves blank to auto-pick pending evidence)</label>
+                <label className="mono text-[10px] uppercase text-slate-500">Task ID (optional - leaves blank to auto-pick pending evidence)</label>
                 <input
                   className="mt-1 w-full border border-slate-300 p-2 text-sm mono"
                   value={taskId}
@@ -470,7 +470,7 @@ export default function AgentsWorkbench() {
               onClick={runAgent}
               className="mono text-[11px] uppercase bg-slate-900 text-white px-4 py-2.5 hover:bg-slate-800 inline-flex items-center gap-2"
             >
-              <Play size={12} /> {busy ? "Running…" : `Run — ${selected.label}`}
+              <Play size={12} /> {busy ? "Running…" : `Run - ${selected.label}`}
             </button>
           </Card>
 
@@ -494,7 +494,7 @@ export default function AgentsWorkbench() {
           <Card className="p-5">
             <CardHeader eyebrow="History" title="Recent runs" />
             {!runs.length ? (
-              <div className="text-sm text-slate-500 py-3">No runs yet — pick an agent and click Run.</div>
+              <div className="text-sm text-slate-500 py-3">No runs yet - pick an agent and click Run.</div>
             ) : (
               <div className="divide-y divide-slate-100">
                 {runs.map((r) => {

@@ -39,6 +39,7 @@ mongo_data/
 test_reports/
 memory/
 *.log
+backups/
 
 # Transient uploads
 backend/uploads/

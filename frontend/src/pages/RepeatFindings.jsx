@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { SectionHeader, Card } from "@/components/Atoms";
-import { Loading } from "@/pages/Cfo";
+import { Loading, LoadError } from "@/components/Loading";
 import { DataTable } from "@/components/DataTable";
 
 export default function RepeatFindings() {

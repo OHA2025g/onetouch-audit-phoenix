@@ -7,10 +7,13 @@ from typing import Any, Callable, Dict, List, Optional
 
 from agents.skills import run_skill
 from agents.tools import ToolContext, execute_tool, list_tools_for_agent
+from optimistic_lock import bump_version, ensure_version
 
 # Agents allowed to run even when DQ gate is blocked (they fix or inspect data)
 DQ_EXEMPT_AGENTS = {
     "dq_gate", "ingestion", "controls_run", "portfolio_qa", "ac_pack", "investigate", "ptp_monitor",
+    "dispute_waiver", "exit_fnf", "litigation_mgmt", "lease_sd",
+    "provision", "forecast", "invoice_extract",
 }
 
 
@@ -32,6 +35,13 @@ def ensure_agent_store(store: Dict[str, Any]) -> None:
     store.setdefault("communications", [])
     store.setdefault("nba_recommendations", [])
     store.setdefault("comm_templates", [])
+    store.setdefault("dispute_cases", [])
+    store.setdefault("waiver_requests", [])
+    store.setdefault("exit_cases", [])
+    store.setdefault("litigation_cases", [])
+    store.setdefault("sd_adjustments", [])
+    store.setdefault("provision_recommendations", [])
+    store.setdefault("forecasts", [])
 
 
 def create_run(
@@ -59,6 +69,7 @@ def create_run(
         "created_at": _now(),
         "updated_at": _now(),
         "completed_at": None,
+        "_version": 1,
     }
     store["agent_runs"].insert(0, run)
     return run
@@ -95,6 +106,7 @@ def execute_agent_run(
     actor: Optional[Dict[str, Any]] = None,
     fmt_inr: Optional[Callable[[float], str]] = None,
     entity_names: Optional[Dict[str, str]] = None,
+    db: Optional[Any] = None,
 ) -> Dict[str, Any]:
     params = params or {}
     goal = goal or f"Run {agent} agent"
@@ -184,6 +196,9 @@ def execute_agent_run(
         run["status"] = "awaiting_approval" if any(a.get("status") == "pending" for a in proposed) else "completed"
         if run["status"] == "completed":
             run["completed_at"] = _now()
+        elif run["status"] == "awaiting_approval" and db is not None:
+            # Enqueue timeout job when entering awaiting_approval
+            _enqueue_agent_approval_timeout(db, run)
         run["steps"].append({"at": _now(), "type": "result", "summary": run["brief"] or "Completed"})
     except Exception as e:
         run["status"] = "failed"
@@ -193,6 +208,40 @@ def execute_agent_run(
 
     run["updated_at"] = _now()
     return run
+
+
+def _enqueue_agent_approval_timeout(db, run: Dict[str, Any]) -> None:
+    """Enqueue a timeout job for agent approval (async helper - fire and forget)."""
+    import asyncio
+    from datetime import timedelta
+    from workflow_outbox import JOB_AGENT_APPROVAL_TIMEOUT, agent_approval_timeout_hours, enqueue_job
+    
+    timeout_hours = agent_approval_timeout_hours()
+    now = datetime.now(timezone.utc)
+    due_at = now + timedelta(hours=timeout_hours)
+    
+    async def _async_enqueue():
+        try:
+            await enqueue_job(
+                db,
+                job_type=JOB_AGENT_APPROVAL_TIMEOUT,
+                dedupe_key=f"agent_timeout:{run['id']}",
+                payload={"run_id": run["id"], "agent": run["agent"], "goal": run["goal"]},
+                available_at=due_at,
+                max_attempts=3,
+                correlation_id=run["id"],
+            )
+        except Exception:
+            pass  # Fire and forget
+    
+    try:
+        loop = asyncio.get_event_loop()
+        if loop.is_running():
+            asyncio.create_task(_async_enqueue())
+        else:
+            loop.run_until_complete(_async_enqueue())
+    except Exception:
+        pass  # Fire and forget
 
 
 def approve_actions(
@@ -261,6 +310,8 @@ def approve_actions(
         run["status"] = "completed"
         run["completed_at"] = _now()
     run["updated_at"] = _now()
+    ensure_version(run)
+    bump_version(run)
     return {"run": run, "results": results}
 
 
@@ -286,6 +337,8 @@ def reject_actions(
         run["completed_at"] = _now()
     run["steps"].append({"at": _now(), "type": "reject", "summary": reason or "Actions rejected"})
     run["updated_at"] = _now()
+    ensure_version(run)
+    bump_version(run)
     store["audit_trail"].append({
         "id": f"AT-{len(store['audit_trail'])+1:05d}",
         "event": "Agent Actions Rejected",

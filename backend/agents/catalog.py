@@ -263,6 +263,183 @@ AGENT_CATALOG = [
         "example_goal": "Run PTP monitor and flag broken promises",
     },
     {
+        "id": "dispute_waiver",
+        "label": "Promote disputes and prepare waivers",
+        "short": "Turns keyword disputes into structured cases; proposes waiver with SoD dual-approval.",
+        "section": "remediation",
+        "phase": 3,
+        "audience": "Legal, Leasing, Finance Controller",
+        "purpose": (
+            "Replace unstructured dispute/waiver remarks with case records and dual-role waiver approvals."
+        ),
+        "what_it_does": [
+            "Promotes keyword parties into dispute_cases",
+            "Summarises open disputes and pending waivers",
+            "Proposes notify actions for SoD approvers (HITL)",
+        ],
+        "you_achieve": "A structured dispute register with waiver workflow that blocks single-role approve.",
+        "when_to_use": "When AC waiver metrics spike or Legal triage starts.",
+        "inputs": "Optional limit; otherwise promotes top exposure keyword hits.",
+        "outputs": "Cases + insights + HITL notifies.",
+        "read_only": False,
+        "example_goal": "Promote dispute cases and list waivers needing dual approval",
+    },
+    {
+        "id": "exit_fnf",
+        "label": "Open exit / F&F settlement cases",
+        "short": "Creates exit_cases with frozen dues snapshot and checklist for close gate.",
+        "section": "remediation",
+        "phase": 3,
+        "audience": "Leasing, Finance",
+        "purpose": (
+            "Move F&F from keyword list to case workflow with freeze-on-create exposure snapshot."
+        ),
+        "what_it_does": [
+            "Promotes exit/F&F keyword parties into exit_cases",
+            "Confirms dues_snapshot is frozen",
+            "Flags incomplete checklists blocking close",
+        ],
+        "you_achieve": "Exit cases that cannot close until checklist is complete.",
+        "when_to_use": "Brand exit / F&F settlement cycles.",
+        "inputs": "Optional limit for promote.",
+        "outputs": "Exit cases + residual narrative + HITL notify.",
+        "read_only": False,
+        "example_goal": "Promote F&F parties into exit cases with frozen snapshots",
+    },
+    {
+        "id": "litigation_mgmt",
+        "label": "Manage litigation chronology and hearing alerts",
+        "short": "Promotes litigation cases and proposes HITL reminds when hearing ≤ 7 days.",
+        "section": "remediation",
+        "phase": 3,
+        "audience": "Legal Manager, Group IA",
+        "purpose": (
+            "Upgrade litigation from exposure keyword list to chronology with hearing reminders."
+        ),
+        "what_it_does": [
+            "Promotes keyword litigation parties into litigation_cases",
+            "Lists hearings in the next 7 days",
+            "Proposes notify actions for counsel / Legal owners (HITL)",
+        ],
+        "you_achieve": "Hearing alerts pending approval — no auto legal notice send.",
+        "when_to_use": "Weekly legal huddle or before AC pack.",
+        "inputs": "Live litigation_cases.",
+        "outputs": "Cases + hearing list + HITL notifies.",
+        "read_only": False,
+        "example_goal": "List hearings in 7 days and propose Legal notify",
+    },
+    {
+        "id": "lease_sd",
+        "label": "Review security deposit over-coverage",
+        "short": "Lists parties where SD > net O/s and proposes HITL adjustments (no auto-post).",
+        "section": "remediation",
+        "phase": 3,
+        "audience": "Leasing, Finance Controller",
+        "purpose": (
+            "Surface deposit release/adjust opportunities with dual-role HITL — never posts SD alone."
+        ),
+        "what_it_does": [
+            "Runs SD > net_os review list",
+            "Summarises excess exposure",
+            "Proposes notify for Finance+Leasing review (HITL)",
+        ],
+        "you_achieve": "A prioritised SD adjust queue linked to /security-deposit.",
+        "when_to_use": "After Partywise ingest or leasing settlement reviews.",
+        "inputs": "STORE parties security_deposit / net_os.",
+        "outputs": "Review list + HITL notify.",
+        "read_only": False,
+        "example_goal": "List SD over-coverage parties for dual approval",
+    },
+    {
+        "id": "provision",
+        "label": "Recommend provision coverage by ageing band",
+        "short": "Applies deterministic band rates vs actual provision; proposes FIN HITL approve (never auto-posts).",
+        "section": "remediation",
+        "phase": 4,
+        "audience": "Finance Controller, CFO, Group IA",
+        "purpose": (
+            "Turn provision gap lists into reproducible recommendations with band rationale and FIN SoD approval."
+        ),
+        "what_it_does": [
+            "Runs band engine across material net_os parties",
+            "Explains recommended % vs actual provision",
+            "Proposes notify for Finance Controller review (HITL)",
+        ],
+        "you_achieve": "A provision recommendation register with approve-only posts (ledger stays outside OneTouch).",
+        "when_to_use": "Before AC pack or month-end provision reviews.",
+        "inputs": "Optional party_id / limit; otherwise top exposure gaps.",
+        "outputs": "Recommendations + HITL notify.",
+        "read_only": False,
+        "example_goal": "Generate provision recommendations for top gaps",
+    },
+    {
+        "id": "forecast",
+        "label": "Run cash recovery forecast scenarios",
+        "short": "Rules-based best/base/downside cash expected from ageing recovery curves (no backtest yet).",
+        "section": "reporting",
+        "phase": 4,
+        "audience": "CFO, Finance Controller",
+        "purpose": (
+            "Provide three cash-recovery scenarios from current book until monthly actuals enable backtesting."
+        ),
+        "what_it_does": [
+            "Applies ageing recovery curve × net_os",
+            "Scales best/base/downside scenarios",
+            "Surfaces top party components",
+        ],
+        "you_achieve": "A forecast snapshot for CFO discussion; backtest deferred until actuals.",
+        "when_to_use": "Weekly cash outlook or AC prep.",
+        "inputs": "Optional as_of date.",
+        "outputs": "Forecast record with three scenarios.",
+        "read_only": True,
+        "example_goal": "Run base/best/downside recovery forecast",
+    },
+    {
+        "id": "payment_recon",
+        "label": "Match invoices to bank receipts",
+        "short": "Demo AR invoice ↔ bank receipt matching with Finance HITL approve (never posts ERP).",
+        "section": "remediation",
+        "phase": 4,
+        "audience": "Finance Controller, Collections Lead, CFO",
+        "purpose": (
+            "Clear unallocated receipts against open invoices with dual-control approve until ERP adapters replace demo feed."
+        ),
+        "what_it_does": [
+            "Loads demo (or ERP) invoices and receipts",
+            "Proposes party+amount matches with confidence",
+            "Requires human approve; never auto-applies cash",
+        ],
+        "you_achieve": "A recon match register ready for ERP cash application outside OneTouch.",
+        "when_to_use": "Daily cash application / bank rec reviews.",
+        "inputs": "STORE recon_* collections or adapter feed.",
+        "outputs": "Match proposals + HITL approve/reject.",
+        "read_only": False,
+        "example_goal": "Propose high-confidence invoice-receipt matches",
+    },
+    {
+        "id": "invoice_extract",
+        "label": "Extract fields from uploaded invoices",
+        "short": "Upload PDF/image invoices → structured AR fields → HITL confirm into recon queue.",
+        "section": "remediation",
+        "phase": 4,
+        "audience": "Finance Controller, Collections Lead, Accounts Receivable",
+        "purpose": (
+            "Turn invoice uploads into structured invoice records (number, dates, amounts, tenant) "
+            "for payment reconciliation without auto-posting to ERP."
+        ),
+        "what_it_does": [
+            "Summarises pending invoice extracts awaiting HITL",
+            "Highlights low-confidence or incomplete extractions fields",
+            "Links analysts to Invoice Extract and Payment Recon",
+        ],
+        "you_achieve": "A confirmed recon invoice sourced from an uploaded document.",
+        "when_to_use": "When new AR invoices arrive as PDFs/images outside ERP feed.",
+        "inputs": "STORE invoice_extracts (from POST /invoices/extract).",
+        "outputs": "Brief + pending list; confirm happens on /invoices UI.",
+        "read_only": True,
+        "example_goal": "Summarise pending invoice extracts needing confirm",
+    },
+    {
         "id": "sla_watch",
         "label": "Watch SLA breaches and propose escalations",
         "short": "Reads the SLA funnel and proposes who to escalate or notify.",
@@ -385,6 +562,11 @@ WORKFLOW_SECTIONS = [
     {
         "id": "remediation",
         "label": "Remediation",
-        "description": "Prioritise collections, recommend next actions, draft dunning, monitor PTPs, watch SLAs, and investigate red portfolio signals.",
+        "description": "Prioritise collections, next actions, dunning/PTP, specialised resolution, and provision recommendations.",
+    },
+    {
+        "id": "reporting",
+        "label": "Reporting",
+        "description": "Audit Committee packs, portfolio Q&A, and cash recovery forecast scenarios.",
     },
 ]

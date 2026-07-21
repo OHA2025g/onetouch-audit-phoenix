@@ -2,7 +2,7 @@ import React, { useEffect, useState, useMemo } from "react";
 import { api } from "@/lib/api";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { SectionHeader, Card, SeverityBadge, StatusPill, SLAIndicator } from "@/components/Atoms";
-import { Loading } from "@/pages/Cfo";
+import { Loading, LoadError } from "@/components/Loading";
 import { DataTable } from "@/components/DataTable";
 import { useAuth } from "@/lib/auth";
 

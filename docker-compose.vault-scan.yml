@@ -1,0 +1,43 @@
+# Evidence Vault Security — ClamAV malware scanning (Loop 24)
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.vault-scan.yml up --build
+#
+# Adds ClamAV daemon for malware scanning of uploaded evidence files.
+# Backend scans file bytes before storage when OTA_CLAMAV_HOST is set.
+#
+# ClamAV takes ~30-60s to load virus definitions on first start.
+# Monitor logs: docker compose logs -f clamav
+
+services:
+  clamav:
+    image: clamav/clamav:1.4
+    restart: unless-stopped
+    ports:
+      - "3310:3310"
+    volumes:
+      - clamav-db:/var/lib/clamav
+    healthcheck:
+      test: ["CMD", "clamdcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+    environment:
+      # Reduce memory footprint for development
+      CLAMAV_NO_FRESHCLAMD: "false"
+      CLAMAV_NO_CLAMD: "false"
+
+  backend:
+    environment:
+      OTA_CLAMAV_HOST: clamav
+      OTA_CLAMAV_PORT: "3310"
+      OTA_CLAMAV_TIMEOUT: "30"
+      OTA_MINIO_VERSIONING: "1"
+    depends_on:
+      clamav:
+        condition: service_started
+
+volumes:
+  clamav-db:
+    driver: local

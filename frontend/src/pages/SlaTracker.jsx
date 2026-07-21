@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "@/lib/api";
 import { SectionHeader, Card, CardHeader, KpiTile } from "@/components/Atoms";
-import { Loading } from "@/pages/Cfo";
+import { Loading, LoadError } from "@/components/Loading";
 import { Play, Bot } from "lucide-react";
 import { toast } from "sonner";
 

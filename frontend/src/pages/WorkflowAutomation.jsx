@@ -82,7 +82,7 @@ export default function WorkflowAutomation() {
       <p className="text-sm text-slate-600 max-w-3xl">
         Automate audit workflows, orchestrate tasks, run controls, collect evidence, and streamline finance
         operations with intelligent agents. Phase 1 focuses on data quality, priority queues, reason
-        classification, and remediation packs — all with human approval on writes.
+        classification, and remediation packs - all with human approval on writes.
       </p>
 
       {gate && (
@@ -93,7 +93,7 @@ export default function WorkflowAutomation() {
               <div className="font-medium text-sm">Data quality gate · {gate.status || "unknown"}</div>
               <div className="text-xs text-slate-600 mt-0.5">
                 Critical {gate.critical ?? 0} · Warn {gate.warn ?? 0} · Info {gate.info ?? 0}
-                {gate.blocked ? " — write-agents blocked until criticals clear" : " — automation clear to run"}
+                {gate.blocked ? " - write-agents blocked until criticals clear" : " - automation clear to run"}
               </div>
             </div>
           </div>
@@ -210,6 +210,34 @@ export default function WorkflowAutomation() {
         <Link to="/collections/comms" className="border border-slate-200 px-4 py-3 hover:border-blue-700 text-sm">
           <div className="mono text-[10px] uppercase text-slate-500">Phase 2</div>
           <div className="font-medium">Comms & dunning drafts →</div>
+        </Link>
+        <Link to="/disputes" className="border border-slate-200 px-4 py-3 hover:border-blue-700 text-sm">
+          <div className="mono text-[10px] uppercase text-slate-500">Phase 3</div>
+          <div className="font-medium">Disputes & waivers (SoD) →</div>
+        </Link>
+        <Link to="/exits" className="border border-slate-200 px-4 py-3 hover:border-blue-700 text-sm">
+          <div className="mono text-[10px] uppercase text-slate-500">Phase 3</div>
+          <div className="font-medium">Exit / F&F cases →</div>
+        </Link>
+        <Link to="/litigation/cases" className="border border-slate-200 px-4 py-3 hover:border-blue-700 text-sm">
+          <div className="mono text-[10px] uppercase text-slate-500">Phase 3</div>
+          <div className="font-medium">Litigation cases & hearings →</div>
+        </Link>
+        <Link to="/security-deposit" className="border border-slate-200 px-4 py-3 hover:border-blue-700 text-sm">
+          <div className="mono text-[10px] uppercase text-slate-500">Phase 3</div>
+          <div className="font-medium">SD overcoverage HITL adjust →</div>
+        </Link>
+        <Link to="/provision" className="border border-slate-200 px-4 py-3 hover:border-blue-700 text-sm">
+          <div className="mono text-[10px] uppercase text-slate-500">Phase 4</div>
+          <div className="font-medium">Provision band recommendations →</div>
+        </Link>
+        <Link to="/forecast" className="border border-slate-200 px-4 py-3 hover:border-blue-700 text-sm">
+          <div className="mono text-[10px] uppercase text-slate-500">Phase 4</div>
+          <div className="font-medium">Cash recovery forecast →</div>
+        </Link>
+        <Link to="/recon" className="border border-slate-200 px-4 py-3 hover:border-blue-700 text-sm">
+          <div className="mono text-[10px] uppercase text-slate-500">Blocked</div>
+          <div className="font-medium">Payment recon (ERP pending) →</div>
         </Link>
       </div>
     </div>

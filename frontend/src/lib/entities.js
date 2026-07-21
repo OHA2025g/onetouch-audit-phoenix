@@ -17,11 +17,11 @@ export const ENTITY_NAMES = {
 
 /** Resolve full entity name from a row object or entity code. */
 export function entityName(rowOrCode) {
-  if (rowOrCode == null) return "—";
+  if (rowOrCode == null) return "-";
   if (typeof rowOrCode === "object") {
-    return rowOrCode.entity_name || ENTITY_NAMES[rowOrCode.entity] || rowOrCode.entity || "—";
+    return rowOrCode.entity_name || ENTITY_NAMES[rowOrCode.entity] || rowOrCode.entity || "-";
   }
-  return ENTITY_NAMES[rowOrCode] || rowOrCode || "—";
+  return ENTITY_NAMES[rowOrCode] || rowOrCode || "-";
 }
 
 /** Filter dropdown options: value = code, label = full name. */

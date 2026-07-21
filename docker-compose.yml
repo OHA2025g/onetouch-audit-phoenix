@@ -11,32 +11,73 @@ services:
       retries: 5
       start_period: 10s
 
+  minio:
+    image: minio/minio:RELEASE.2024-12-18T13-15-44Z
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
+    volumes:
+      - minio_data:/data
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
   backend:
     build:
       context: ./backend
     restart: unless-stopped
+    env_file:
+      - ./backend/.env
     environment:
+      # Explicitly override host-oriented values from backend/.env for in-network Mongo
       MONGO_URL: mongodb://mongo:27017
       DB_NAME: onetouch_audit
-      CORS_ORIGINS: "*"
-      JWT_SECRET: ota-receivables-jwt-secret-2026-enterprise
-      MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
+      # Secrets and CORS come from backend/.env — do not hardcode here
       OTA_PTP_MONITOR_SECONDS: ${OTA_PTP_MONITOR_SECONDS:-86400}
+      # Demo profile default (override with OTA_DEMO_MODE=0 or use docker-compose.prod.yml)
+      OTA_DEMO_MODE: ${OTA_DEMO_MODE:-1}
+      OTA_STORE_AUTHORITY: ${OTA_STORE_AUTHORITY:-mongo}
+      # Evidence vault (Loop 12) — MinIO S3 API
+      OTA_EVIDENCE_BACKEND: ${OTA_EVIDENCE_BACKEND:-minio}
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
+      MINIO_BUCKET: ${MINIO_BUCKET:-onetouch-evidence}
+      MINIO_SECURE: "0"
+      OTA_EVIDENCE_LOCAL_DIR: /app/uploads/evidence
+      # Observability (Loop 16)
+      OTA_METRICS_ENABLED: ${OTA_METRICS_ENABLED:-1}
+      OTA_OTEL_ENABLED: ${OTA_OTEL_ENABLED:-1}
+      OTA_OTEL_EXPORTER: ${OTA_OTEL_EXPORTER:-none}
+      OTA_OTEL_SERVICE_NAME: onetouch-audit-backend
+    volumes:
+      - backend_uploads:/app/uploads
     depends_on:
       mongo:
         condition: service_healthy
+      minio:
+        condition: service_started
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/')\""]
       interval: 10s
       timeout: 5s
       retries: 5
-      start_period: 15s
+      start_period: 20s
 
   frontend:
     build:
       context: ./frontend
       args:
         REACT_APP_BACKEND_URL: http://localhost:5180
+        REACT_APP_DEMO_MODE: ${REACT_APP_DEMO_MODE:-1}
     restart: unless-stopped
     ports:
       - "5180:80"
@@ -46,3 +87,5 @@ services:
 
 volumes:
   mongo_data:
+  backend_uploads:
+  minio_data:

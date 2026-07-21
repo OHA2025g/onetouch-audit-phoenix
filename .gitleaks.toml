@@ -1,0 +1,20 @@
+# Gitleaks — Loop 15 / Gate 7
+# Catches real secrets; allows documented demo placeholders and test fixtures.
+
+title = "OneTouch Audit"
+
+[allowlist]
+description = "Lockfiles, docs, examples, and test fixtures"
+paths = [
+  '''(^|/)(yarn\.lock|package-lock\.json)$''',
+  '''(^|/)\.gitleaks\.toml$''',
+  '''(^|/)\.env\.example$''',
+  '''(^|/)backend/tests/''',
+  '''(^|/)docs/''',
+  '''(^|/)\.github/workflows/''',
+]
+regexes = [
+  '''minioadmin''',
+  '''change-me-use-openssl-rand''',
+  '''ci-only-jwt-secret-min-32-characters-long''',
+]

@@ -1,5 +1,6 @@
 """Shared pytest configuration for OneTouch Audit test suite."""
 import os
+
 import pytest
 import requests
 
@@ -25,8 +26,32 @@ def session():
 
 
 @pytest.fixture(scope="session")
-def cfo_token(session, api_url):
-    r = session.post(f"{api_url}/auth/login", json={"email": "cfo@onetouch.audit", "password": "demo123"})
+def demo_password():
+    return os.environ.get("OTA_TEST_DEMO_PASSWORD", "demo123")
+
+
+@pytest.fixture(scope="session")
+def stack_available(session, api_url):
+    """True when the live API responds (used by integration fixtures)."""
+    try:
+        r = session.get(f"{api_url}/", timeout=5)
+        return r.status_code == 200
+    except requests.RequestException:
+        return False
+
+
+@pytest.fixture(scope="session")
+def require_stack(stack_available, api_url):
+    if not stack_available:
+        pytest.skip(f"Stack not reachable at {api_url}")
+
+
+@pytest.fixture(scope="session")
+def cfo_token(session, api_url, demo_password, require_stack):
+    r = session.post(
+        f"{api_url}/auth/login",
+        json={"email": "cfo@onetouch.audit", "password": demo_password},
+    )
     assert r.status_code == 200, f"Login failed: {r.status_code} {r.text}"
     data = r.json()
     assert "token" in data and "user" in data
@@ -36,13 +61,3 @@ def cfo_token(session, api_url):
 @pytest.fixture(scope="session")
 def auth_headers(cfo_token):
     return {"Authorization": f"Bearer {cfo_token}", "Content-Type": "application/json"}
-
-
-@pytest.fixture(scope="session", autouse=True)
-def verify_stack_reachable(session, api_url):
-    """Smoke: API must be reachable before running integration tests."""
-    try:
-        r = session.get(f"{api_url}/", timeout=10)
-        assert r.status_code == 200, f"API root unreachable: {r.status_code}"
-    except requests.RequestException as e:
-        pytest.skip(f"Stack not reachable at {api_url}: {e}")

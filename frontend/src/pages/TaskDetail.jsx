@@ -3,7 +3,7 @@ import { useParams, Link } from "react-router-dom";
 import { api, fmtINR } from "@/lib/api";
 import { entityName } from "@/lib/entities";
 import { SectionHeader, Card, CardHeader, KpiTile, SeverityBadge, RiskBadge, StatusPill, SLAIndicator, Eyebrow } from "@/components/Atoms";
-import { Loading } from "@/pages/Cfo";
+import { Loading, LoadError } from "@/components/Loading";
 import { ArrowLeft, Send, AlertTriangle, Upload, MessageSquare, CheckCircle2, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
@@ -109,7 +109,7 @@ export default function TaskDetail() {
       const r = await api.get(`/promises/extract/${t.id}`);
       const c = (r.data.candidates || [])[0];
       if (!c) return toast.message("No PTP hints in comments");
-      if (!c.promised_date) return toast.message("Found hint but no date — capture manually");
+      if (!c.promised_date) return toast.message("Found hint but no date - capture manually");
       await api.post("/promises/extract/confirm", {
         task_id: t.id,
         promised_date: c.promised_date,
@@ -322,7 +322,7 @@ function AssignRow({ label, value, users, onChange }) {
     <div>
       <div className="eyebrow mb-1">{label}</div>
       <select value={value || ""} onChange={e => onChange(e.target.value)} className="w-full border border-slate-200 px-2 py-1.5 text-xs">
-        <option value="">— Unassigned —</option>
+        <option value="">- Unassigned -</option>
         {users.map(x => <option key={x.id} value={x.id}>{x.name} · {x.role}</option>)}
       </select>
     </div>

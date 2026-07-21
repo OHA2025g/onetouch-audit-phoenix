@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { api, fmtINR } from "@/lib/api";
+import { api, fmtINR, downloadExport } from "@/lib/api";
 import { entityName, ENTITY_NAMES } from "@/lib/entities";
 import { KpiTile, SectionHeader, Card, CardHeader, Eyebrow, RiskBadge } from "@/components/Atoms";
+import { Loading, LoadError } from "@/components/Loading";
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, ResponsiveContainer, Tooltip, CartesianGrid, Cell } from "recharts";
 import { Download, FileText, Play, ShieldAlert, Sparkles } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -9,7 +10,7 @@ import { toast } from "sonner";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { RiskHeatmapGrid, heatmapDrillPath } from "@/components/charts";
 
-const FILTER_KEYS = ["entity", "period", "department", "cost_center", "process"];
+const FILTER_KEYS = ["entity", "period", "department", "cost_center", "consider"];
 
 const FALLBACK_OPTIONS = {
   entities: Object.entries(ENTITY_NAMES).map(([code, name]) => ({ code, name })),
@@ -21,44 +22,40 @@ const FALLBACK_OPTIONS = {
     { code: "north", name: "North region" },
     { code: "central", name: "Central region" },
   ],
-  processes: [
-    { code: "all", name: "All processes" },
-    { code: "ageing", name: "Ageing" },
-    { code: "accuracy", name: "Accuracy" },
-    { code: "provision", name: "Provision" },
-    { code: "evidence", name: "Evidence" },
-    { code: "workflow", name: "Workflow" },
-    { code: "controls", name: "Completeness" },
+  consider_options: [
+    { code: "all", name: "All (gross + managed)" },
+    { code: "consider", name: "Consider" },
+    { code: "not_consider", name: "No consider" },
   ],
 };
 
 const KPI_INFO = {
   total_debtor_ageing: {
-    source: "Partywise.xlsx Total (= Main.xlsx Total) — all party rows",
+    source: "Partywise.xlsx Total (= Main.xlsx Total) - all party rows",
     fields: "Total (gross outstanding per party)",
     formula: "SUM(total) across ALL party rows (including Not consider)",
-    meaning: "Gross debtor balance before SD, prepayment, or provision — matches Main.xlsx",
+    meaning: "Gross debtor balance before SD, prepayment, or provision - matches Main.xlsx",
   },
   net_exposure: {
-    source: "Partywise.xlsx / PPT.xlsx — Consider rows only",
+    source: "Partywise.xlsx / PPT.xlsx - Consider rows only",
     fields: "Net O/S (typically Total − Prepayment − Security Deposit)",
     formula: "SUM(net_os) where Consider/No consider = Consider",
     meaning: "Managed net exposure. Excludes Excel Not-consider rows (e.g. Net Os NIL)",
   },
   provision: {
-    source: "Partywise.xlsx / PPT.xlsx — Consider rows only",
+    source: "Partywise.xlsx / PPT.xlsx - Consider rows only",
     fields: "Provision",
     formula: "SUM(provision) where Consider/No consider = Consider",
     meaning: "Provision on the managed portfolio (same population as PPT)",
   },
   net_after_provision: {
-    source: "Partywise.xlsx / PPT.xlsx — Consider rows only",
+    source: "Partywise.xlsx / PPT.xlsx - Consider rows only",
     fields: "Net off Provision (typically Net O/S − Provision)",
     formula: "SUM(net_after_provision) where Consider/No consider = Consider",
     meaning: "Residual managed exposure after provisioning",
   },
   exposure_360: {
-    source: "Partywise.xlsx ageing buckets — all party rows",
+    source: "Partywise.xlsx ageing buckets - all party rows",
     fields: "361 to 730 + Above 730  |  subtitle uses Above 730 only",
     formula: "Main: SUM(b_361_730)+SUM(b_above_730) across ALL parties · Subtitle: SUM(b_above_730)",
     meaning: "Gross amount aged beyond 360 days across the full register",
@@ -91,7 +88,7 @@ const KPI_INFO = {
     source: "Derived from task SLA consumption",
     fields: "sla_consumed_pct, status",
     formula: "Count open tasks where 75% ≤ sla_consumed_pct < 100%",
-    meaning: "Tasks approaching SLA breach — early warning for owners",
+    meaning: "Tasks approaching SLA breach - early warning for owners",
   },
   evidence_pending: {
     source: "Task evidence checklist (system)",
@@ -113,6 +110,8 @@ export default function CfoCockpit() {
   const [aiLoading, setAiLoading] = useState(false);
   const [insightsOpen, setInsightsOpen] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [forecastSnap, setForecastSnap] = useState(null);
   const nav = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -121,7 +120,7 @@ export default function CfoCockpit() {
     period: searchParams.get("period") || "2026-02",
     department: searchParams.get("department") || "",
     cost_center: searchParams.get("cost_center") || "",
-    process: searchParams.get("process") || "",
+    consider: searchParams.get("consider") || "",
   }), [searchParams]);
 
   const filterQuery = useMemo(() => {
@@ -130,7 +129,7 @@ export default function CfoCockpit() {
       const val = filters[key];
       if (!val) return;
       if (key === "period" && val === "2026-02") return;
-      if (key === "process" && val === "all") return;
+      if (key === "consider" && val === "all") return;
       params[key] = val;
     });
     return params;
@@ -139,15 +138,17 @@ export default function CfoCockpit() {
   const kpiPath = (key) => {
     const qs = new URLSearchParams();
     if (filters.entity) qs.set("entity", filters.entity);
+    if (filters.consider && filters.consider !== "all") qs.set("consider", filters.consider);
     const s = qs.toString();
     return s ? `/kpi/${key}?${s}` : `/kpi/${key}`;
   };
 
   const setFilter = (key, value) => {
     const next = new URLSearchParams(searchParams);
+    next.delete("process"); // drop legacy process URL param
     const clearableDefaults = {
       period: "2026-02",
-      process: "all",
+      consider: "all",
       entity: "",
       department: "",
       cost_center: "",
@@ -164,12 +165,25 @@ export default function CfoCockpit() {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setError("");
+    setData(null);
     api.get("/dashboard/cfo", { params: JSON.parse(filterQueryKey) })
       .then((r) => { if (!cancelled) setData(r.data); })
-      .catch(() => { if (!cancelled) toast.error("Failed to load CFO dashboard"); })
+      .catch(() => {
+        if (!cancelled) {
+          setError("Failed to load CFO dashboard - sign in again if session expired");
+          toast.error("Failed to load CFO dashboard");
+        }
+      })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [filterQueryKey]);
+
+  useEffect(() => {
+    api.get("/forecasts/latest")
+      .then((r) => setForecastSnap(r.data.forecast || null))
+      .catch(() => setForecastSnap(null));
+  }, []);
 
   const genNarrative = async () => {
     setAiLoading(true);
@@ -188,22 +202,56 @@ export default function CfoCockpit() {
     } catch { toast.error("Run failed"); }
   };
 
-  if (!data && loading) return <Loading/>;
-  if (!data) return <Loading/>;
+  const exportXlsx = async () => {
+    try {
+      await downloadExport("/exports/cfo.xlsx", "onetouch-cfo.xlsx", filterQuery);
+      toast.success("XLSX downloaded");
+    } catch {
+      toast.error("XLSX export failed");
+    }
+  };
+
+  const exportPdf = async () => {
+    try {
+      await downloadExport("/exports/cfo.pdf", "onetouch-cfo.pdf", filterQuery);
+      toast.success("PDF downloaded");
+    } catch {
+      toast.error("PDF export failed");
+    }
+  };
+
+  if (error && !data) {
+    return (
+      <LoadError
+        message={error}
+        onRetry={() => {
+          setError("");
+          setLoading(true);
+          api.get("/dashboard/cfo", { params: JSON.parse(filterQueryKey) })
+            .then((r) => setData(r.data))
+            .catch(() => setError("Failed to load CFO dashboard - sign in again if session expired"))
+            .finally(() => setLoading(false));
+        }}
+      />
+    );
+  }
+  if (!data) return <Loading />;
   const k = data.kpis;
   const opts = data.filters?.options || FALLBACK_OPTIONS;
   const activeFilterCount = FILTER_KEYS.filter((key) => {
     const v = filters[key];
     if (!v) return false;
     if (key === "period" && v === "2026-02") return false;
-    if (key === "process" && (v === "all" || !v)) return false;
+    if (key === "consider" && (v === "all" || !v)) return false;
     return true;
   }).length;
+  const considerLabel = (opts.consider_options || FALLBACK_OPTIONS.consider_options)
+    .find((o) => o.code === filters.consider)?.name;
   const scopeLabel = [
     filters.entity ? entityName(filters.entity) : "all entities",
     filters.cost_center ? `${filters.cost_center} region` : null,
     filters.department || null,
-    filters.process && filters.process !== "all" ? filters.process : null,
+    filters.consider && filters.consider !== "all" ? (considerLabel || filters.consider) : null,
     filters.period || "2026-02",
   ].filter(Boolean).join(" · ");
 
@@ -225,8 +273,8 @@ export default function CfoCockpit() {
             <Link to="/audit-committee" className="mono text-[11px] uppercase border border-slate-300 px-3 py-2 hover:border-blue-700" data-testid="cta-audit-committee">Audit Committee</Link>
             <Link to="/risk-heatmap" className="mono text-[11px] uppercase border border-slate-300 px-3 py-2 hover:border-blue-700" data-testid="cta-risk-intel">Risk Intelligence</Link>
             <button onClick={runControls} className="mono text-[11px] uppercase border border-slate-300 px-3 py-2 hover:border-blue-700 flex items-center gap-1" data-testid="cta-run-controls"><Play size={11}/> Run All Controls</button>
-            <button className="mono text-[11px] uppercase bg-blue-700 text-white px-3 py-2 hover:bg-blue-800 flex items-center gap-1" data-testid="cta-export-xlsx"><Download size={11}/> XLSX</button>
-            <button className="mono text-[11px] uppercase bg-slate-900 text-white px-3 py-2 hover:bg-black flex items-center gap-1" data-testid="cta-export-pdf"><Download size={11}/> Export PDF</button>
+            <button onClick={exportXlsx} className="mono text-[11px] uppercase bg-blue-700 text-white px-3 py-2 hover:bg-blue-800 flex items-center gap-1" data-testid="cta-export-xlsx"><Download size={11}/> XLSX</button>
+            <button onClick={exportPdf} className="mono text-[11px] uppercase bg-slate-900 text-white px-3 py-2 hover:bg-black flex items-center gap-1" data-testid="cta-export-pdf"><Download size={11}/> Export PDF</button>
           </div>
         </div>
       </div>
@@ -287,21 +335,34 @@ export default function CfoCockpit() {
             ]}
           />
           <FilterSelect
-            label="Process View"
-            testid="cfo-filter-process"
-            value={filters.process || "all"}
-            onChange={(v) => setFilter("process", v === "all" ? "" : v)}
-            options={(opts.processes || FALLBACK_OPTIONS.processes).map((p) => ({ value: p.code, label: p.name }))}
+            label="Consider / No consider"
+            testid="cfo-filter-consider"
+            value={filters.consider || "all"}
+            onChange={(v) => setFilter("consider", v === "all" ? "" : v)}
+            options={(opts.consider_options || FALLBACK_OPTIONS.consider_options).map((p) => ({
+              value: p.code,
+              label: p.name,
+            }))}
           />
         </div>
         {data.filters?.snapshot_missing && (
           <div className="mt-3 mono text-[11px] text-amber-700 uppercase tracking-wide" data-testid="cfo-filter-snapshot-missing">
-            No ledger snapshot for {filters.period}. Showing empty frame — live period is {data.filters.live_period}.
+            No ledger snapshot for {filters.period}. Showing empty frame - live period is {data.filters.live_period}.
           </div>
         )}
         {!!filters.department && (
           <div className="mt-2 mono text-[10px] text-slate-500 uppercase tracking-wide">
             Department filters workflow KPIs / tasks / exceptions. Money tiles still follow entity & region.
+          </div>
+        )}
+        {filters.consider === "not_consider" && (
+          <div className="mt-2 mono text-[10px] text-slate-500 uppercase tracking-wide">
+            Showing Partywise rows where Consider/No consider ≠ Consider (e.g. Net Os NIL exclusions).
+          </div>
+        )}
+        {filters.consider === "consider" && (
+          <div className="mt-2 mono text-[10px] text-slate-500 uppercase tracking-wide">
+            Showing Partywise managed portfolio (Consider/No consider = Consider).
           </div>
         )}
       </Card>
@@ -310,7 +371,6 @@ export default function CfoCockpit() {
       <div>
         <div className="flex items-center justify-between mb-3">
           <Eyebrow>KPI tiles</Eyebrow>
-          <button className="mono text-[10px] uppercase text-slate-500">Reorder</button>
         </div>
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
           <KpiTile testid="kpi-total-ageing" tone="ink" label="Total Debtor Ageing" value={fmtINR(k.total_debtor_ageing)} sub="Gross · all parties" info={KPI_INFO.total_debtor_ageing} to={kpiPath("total_debtor_ageing")}/>
@@ -322,7 +382,7 @@ export default function CfoCockpit() {
         </div>
       </div>
 
-      {/* KPI tiles row 2 — workflow */}
+      {/* KPI tiles row 2 - workflow */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
         <KpiTile testid="kpi-open-exc" tone="warn" label="Open Exceptions" value={k.open_exceptions} info={KPI_INFO.open_exceptions} to={kpiPath("open_exceptions")}/>
         <KpiTile testid="kpi-open-tasks" tone="info" label="Open Tasks" value={k.open_tasks} info={KPI_INFO.open_tasks} to={kpiPath("open_tasks")}/>
@@ -332,7 +392,34 @@ export default function CfoCockpit() {
         <KpiTile testid="kpi-cfo-esc" tone="crit" label="CFO Escalations" value={k.cfo_escalations} info={KPI_INFO.cfo_escalations} to={kpiPath("cfo_escalations")}/>
       </div>
 
-      {/* AI Insights + Action queue — collapsible */}
+      <Card className="p-4" data-testid="cfo-forecast-strip">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+          <div>
+            <div className="eyebrow">Phase 4 · Cash recovery</div>
+            <div className="font-medium text-sm">Forecast scenarios (rules v1)</div>
+          </div>
+          <Link to="/forecast" className="mono text-[10px] uppercase border border-slate-300 px-2 py-1.5 hover:border-blue-700">
+            Open forecast →
+          </Link>
+        </div>
+        {forecastSnap?.scenarios ? (
+          <div className="grid grid-cols-3 gap-3">
+            {forecastSnap.scenarios.map((s) => (
+              <KpiTile
+                key={s.name}
+                tone={s.name === "downside" ? "crit" : s.name === "best" ? "info" : "warn"}
+                label={s.name}
+                value={fmtINR(s.expected_cash)}
+                sub={`×${s.scalar}`}
+              />
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-slate-500">No forecast yet - run scenarios on the Forecast page.</p>
+        )}
+      </Card>
+
+      {/* AI Insights + Action queue - collapsible */}
       <Card className="overflow-hidden" data-testid="cfo-ai-insights-card">
         <Accordion type="single" collapsible value={insightsOpen} onValueChange={setInsightsOpen}>
           <AccordionItem value="cfo-insights" className="border-0">
@@ -365,7 +452,7 @@ export default function CfoCockpit() {
                     <>
                       <div className="mono text-[10px] uppercase text-slate-500 mb-2">PRESS GENERATE TO RUN AI</div>
                       <p className="text-[15px] leading-relaxed text-slate-800">
-                        Generate a structured executive briefing with exposure snapshot, concentration analysis, and control gaps — grounded in live portfolio data. Priority actions will appear in the Action Queue.
+                        Generate a structured executive briefing with exposure snapshot, concentration analysis, and control gaps - grounded in live portfolio data. Priority actions will appear in the Action Queue.
                       </p>
                     </>
                   )}
@@ -507,7 +594,7 @@ const CfoInsightsPanel = ({ insights }) => {
         ].map(item => (
           <div key={item.label} className="border border-slate-200 px-3 py-2 bg-slate-50/50">
             <div className="mono text-[9px] uppercase text-slate-500 mb-0.5">{item.label}</div>
-            <div className="text-sm font-medium tabular-nums text-slate-900">{item.value ?? "—"}</div>
+            <div className="text-sm font-medium tabular-nums text-slate-900">{item.value ?? "-"}</div>
           </div>
         ))}
       </div>
@@ -617,8 +704,4 @@ const FilterSelect = ({ label, value, onChange, options, testid }) => (
   </div>
 );
 
-export const Loading = () => (
-  <div className="p-12 text-center">
-    <div className="mono text-[11px] uppercase tracking-wider text-slate-500">Loading…</div>
-  </div>
-);
+export { Loading, LoadError } from "@/components/Loading";

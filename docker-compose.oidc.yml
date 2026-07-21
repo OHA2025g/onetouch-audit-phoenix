@@ -1,0 +1,63 @@
+# OIDC / Keycloak staging overlay — Loop 19
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.oidc.yml up --build
+#
+# Keycloak admin console: http://localhost:8180  (admin / admin)
+# Realm: onetouch · client: onetouch-audit
+# Demo SSO user: cfo@onetouch.audit / CfoOidcDemo1!
+#
+# App login page shows "Sign in with SSO" when OTA_OIDC_ENABLED=1.
+#
+# MFA/OTP Configuration (Loop 23):
+#   - Set OTA_OIDC_MFA=1 to indicate MFA is required
+#   - The realm config enables TOTP (Time-based OTP) with 6-digit codes
+#   - CFO user has requiredActions: ["CONFIGURE_TOTP"] set
+#   - On first login, user must configure authenticator app (Google Authenticator, Authy, etc.)
+#   - Subsequent logins require password + OTP code
+#
+# To enable MFA: Add OTA_OIDC_MFA=1 to backend environment in this file
+
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0.7
+    restart: unless-stopped
+    command:
+      - start-dev
+      - --import-realm
+    environment:
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN:-admin}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+      KC_HTTP_ENABLED: "true"
+      KC_HOSTNAME_STRICT: "false"
+      KC_HEALTH_ENABLED: "true"
+    volumes:
+      - ./deploy/keycloak/realm-onetouch.json:/opt/keycloak/data/import/realm-onetouch.json:ro
+    ports:
+      - "8180:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/8080"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 40s
+
+  backend:
+    environment:
+      OTA_OIDC_ENABLED: "1"
+      OTA_OIDC_ISSUER: http://localhost:8180/realms/onetouch
+      OTA_OIDC_INTERNAL_ISSUER: http://keycloak:8080/realms/onetouch
+      OTA_OIDC_CLIENT_ID: onetouch-audit
+      OTA_OIDC_CLIENT_SECRET: ${OTA_OIDC_CLIENT_SECRET:-onetouch-oidc-staging-secret}
+      OTA_OIDC_REDIRECT_URI: http://localhost:5180/api/auth/oidc/callback
+      OTA_OIDC_POST_LOGIN_REDIRECT: http://localhost:5180/auth/oidc/complete
+    depends_on:
+      keycloak:
+        condition: service_started
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        REACT_APP_BACKEND_URL: http://localhost:5180
+        REACT_APP_DEMO_MODE: ${REACT_APP_DEMO_MODE:-1}

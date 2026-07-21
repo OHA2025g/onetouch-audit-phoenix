@@ -10,15 +10,17 @@ class TestAuthentication:
         endpoints = [
             ("GET", f"{api_url}/auth/me"),
             ("POST", f"{api_url}/ingestion/session"),
+            ("GET", f"{api_url}/dashboard/cfo"),
+            ("GET", f"{api_url}/tasks"),
         ]
         for method, url in endpoints:
             r = session.request(method, url)
             assert r.status_code in (401, 403), f"{method} {url} returned {r.status_code}"
 
-    def test_read_endpoints_currently_public(self, session, api_url):
-        """Documents current behavior: many read APIs are open without auth."""
+    def test_read_endpoints_require_auth(self, session, api_url):
+        """Loop 9: former public read APIs now require auth."""
         r = session.get(f"{api_url}/dashboard/cfo")
-        assert r.status_code == 200
+        assert r.status_code == 401
 
     def test_invalid_token_on_protected_route(self, session, api_url):
         headers = {"Authorization": "Bearer invalid.token.here", "Content-Type": "application/json"}

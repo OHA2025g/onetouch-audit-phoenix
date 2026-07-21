@@ -4,6 +4,7 @@ import "@/App.css";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import AppShell from "@/components/AppShell";
 import Login from "@/pages/Login";
+import OidcComplete from "@/pages/OidcComplete";
 import WorkspaceSelect from "@/pages/WorkspaceSelect";
 import { Toaster } from "sonner";
 
@@ -31,8 +32,12 @@ import NetExposure from "@/pages/NetExposure";
 import SecurityDeposit from "@/pages/SecurityDeposit";
 import Prepayment from "@/pages/Prepayment";
 import Provision from "@/pages/Provision";
-import Litigation from "@/pages/Litigation";
-import Fnf from "@/pages/Fnf";
+import Forecast from "@/pages/Forecast";
+import PaymentRecon from "@/pages/PaymentRecon";
+import InvoiceExtract from "@/pages/InvoiceExtract";
+import LitigationCases from "@/pages/LitigationCases";
+import Disputes from "@/pages/Disputes";
+import Exits from "@/pages/Exits";
 
 // Controls
 import ControlLibrary from "@/pages/ControlLibrary";
@@ -81,6 +86,7 @@ export default function App() {
         <Toaster position="top-right" richColors />
         <Routes>
           <Route path="/login" element={<Login/>}/>
+          <Route path="/auth/oidc/complete" element={<OidcComplete/>}/>
           <Route
             path="/workspace"
             element={
@@ -113,8 +119,14 @@ export default function App() {
             <Route path="/security-deposit" element={<SecurityDeposit/>}/>
             <Route path="/prepayment" element={<Prepayment/>}/>
             <Route path="/provision" element={<Provision/>}/>
-            <Route path="/litigation" element={<Litigation/>}/>
-            <Route path="/fnf" element={<Fnf/>}/>
+            <Route path="/forecast" element={<Forecast/>}/>
+            <Route path="/recon" element={<PaymentRecon/>}/>
+            <Route path="/invoices" element={<InvoiceExtract/>}/>
+            <Route path="/litigation/cases" element={<LitigationCases/>}/>
+            <Route path="/litigation" element={<Navigate to="/litigation/cases" replace/>}/>
+            <Route path="/fnf" element={<Navigate to="/exits" replace/>}/>
+            <Route path="/disputes" element={<Disputes/>}/>
+            <Route path="/exits" element={<Exits/>}/>
 
             <Route path="/controls/library" element={<ControlLibrary/>}/>
             <Route path="/controls/runs" element={<ControlRuns/>}/>

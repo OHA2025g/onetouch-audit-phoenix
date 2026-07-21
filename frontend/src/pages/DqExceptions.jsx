@@ -29,7 +29,7 @@ export default function DqExceptions() {
     try {
       const r = await api.post("/dq/audit", {});
       setGate(r.data.gate);
-      toast.success(`Audit done — gate ${r.data.summary?.gate_status}`);
+      toast.success(`Audit done - gate ${r.data.summary?.gate_status}`);
       load();
     } catch (e) {
       toast.error(e.response?.data?.detail || "Audit failed");
@@ -118,7 +118,7 @@ export default function DqExceptions() {
                       {e.party || e.party_id}
                     </Link>
                   ) : (
-                    e.party || "—"
+                    e.party || "-"
                   )}
                 </td>
                 <td className="px-3 py-2 text-slate-600 text-xs">{e.message}</td>

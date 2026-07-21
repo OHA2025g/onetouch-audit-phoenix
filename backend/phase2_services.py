@@ -7,6 +7,8 @@ import uuid
 from datetime import datetime, timezone, timedelta, date
 from typing import Any, Dict, List, Optional
 
+from authz import can_write as _authz_can_write
+
 DEFAULT_TEMPLATES: List[Dict[str, Any]] = [
     {
         "id": "TPL-REMINDER-SOFT",
@@ -323,6 +325,7 @@ def feature_enabled(name: str) -> bool:
 
 
 # Soft SoD for Phase 2 writes (read remains open to authenticated users)
+# Read-only roles are owned by authz.READ_ONLY_ROLES (Loop 10).
 PHASE2_WRITE_ROLES = {
     "CFO",
     "Admin",
@@ -335,14 +338,12 @@ PHASE2_WRITE_ROLES = {
     "Legal Manager",
 }
 
-PHASE2_READ_ONLY_ROLES = {"External Auditor", "Audit Committee"}
-
 
 def can_write_phase2(user: Optional[Dict[str, Any]]) -> bool:
     user = user or {}
-    role = user.get("role") or ""
-    if role in PHASE2_READ_ONLY_ROLES:
+    if not _authz_can_write(user):
         return False
+    role = user.get("role") or ""
     if role in PHASE2_WRITE_ROLES:
         return True
     if user.get("department") in ("Collections", "Finance", "Internal Audit", "Legal"):

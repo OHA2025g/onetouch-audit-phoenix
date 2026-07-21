@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { api, fmtINR, fmtNum } from "@/lib/api";
 import { entityName } from "@/lib/entities";
 import { SectionHeader, Card, CardHeader, KpiTile } from "@/components/Atoms";
-import { Loading } from "@/pages/Cfo";
+import { Loading, LoadError } from "@/components/Loading";
 import { toast } from "sonner";
 import {
   Upload, FileSpreadsheet, CheckCircle2, AlertTriangle, XCircle,
@@ -138,7 +138,7 @@ function MappingTable({ mapping }) {
                   {(fileData.mapping?.matched || []).map((f) => (
                     <tr key={f.db_field}>
                       <td className="mono text-[11px] font-medium">{f.db_field}</td>
-                      <td>{f.excel_column || "—"}</td>
+                      <td>{f.excel_column || "-"}</td>
                       <td>
                         {f.status === "mapped" ? (
                           <span className="text-emerald-600 flex items-center justify-center gap-1"><CheckCircle2 className="w-3.5 h-3.5" /> Mapped</span>
@@ -178,7 +178,7 @@ function ReviewReport({ report }) {
         <KpiTile label="Parties" value={fmtNum(report.quality?.total_rows)} tone="info" />
         <KpiTile
           label="DQ formula gate"
-          value={report.dq_gate?.blocked ? `BLOCKED (${report.dq_gate?.critical || 0})` : (report.dq_gate?.gate_status || "—")}
+          value={report.dq_gate?.blocked ? `BLOCKED (${report.dq_gate?.critical || 0})` : (report.dq_gate?.gate_status || "-")}
           tone={report.dq_gate?.blocked ? "crit" : report.dq_gate?.critical ? "warn" : "good"}
         />
         <KpiTile label="Ready to commit" value={report.ready_to_commit ? "Yes" : "No"} tone={report.ready_to_commit ? "good" : "crit"} />

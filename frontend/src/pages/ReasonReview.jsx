@@ -202,7 +202,7 @@ export default function ReasonReview() {
                       </div>
                     ) : (
                       <span className="mono text-[9px] uppercase text-slate-400">
-                        {rec.reviewed_by || "—"}
+                        {rec.reviewed_by || "-"}
                       </span>
                     )}
                   </td>

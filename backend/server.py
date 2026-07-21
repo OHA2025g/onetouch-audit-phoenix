@@ -3,6 +3,7 @@ One Touch Audit — Receivables Assurance & Action Command Center
 FastAPI Backend (single-file for simplicity; uses in-memory MongoDB-backed store with seeded enterprise data).
 """
 from fastapi import FastAPI, APIRouter, HTTPException, Depends, Header, UploadFile, File, Form
+from fastapi.responses import RedirectResponse, Response
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -54,7 +55,6 @@ from phase2_services import (
     recommend_nba,
     render_template,
     build_comm_context,
-    monitor_promises,
     get_feature_flags,
     feature_enabled,
     can_write_phase2,
@@ -64,6 +64,114 @@ from phase2_services import (
     phase2_snapshot,
     apply_phase2_snapshot,
 )
+from phase3_services import (
+    seed_phase3,
+    phase3_snapshot,
+    apply_phase3_snapshot,
+    get_phase3_flags,
+    promote_disputes_from_keywords,
+    promote_exits_from_keywords,
+    promote_litigation_from_keywords,
+)
+from phase3_routes import build_phase3_router
+from phase4_services import (
+    seed_phase4,
+    phase4_snapshot,
+    apply_phase4_snapshot,
+    get_phase4_flags,
+)
+from phase4_routes import build_phase4_router
+from core_persistence import (
+    apply_core_snapshot,
+    ensure_core_indexes,
+    force_reseed,
+    load_core_state,
+    load_parties_collection,
+    persist_core_and_parties,
+    parties_for_mongo,
+    replace_core_state,
+)
+from control_engine import execute_library, get_control_definition, list_executable_definitions
+from period_snapshots import (
+    AVAILABLE_PERIODS,
+    LIVE_PERIOD,
+    build_snapshot_doc,
+    ensure_seed_period_snapshots,
+    list_period_status,
+    load_period_snapshots,
+    replace_period_snapshot,
+    resolve_period_population,
+)
+from money import add_money, as_float, money, sum_money
+from invoice_extract_services import link_extract_to_evidence
+from abac_services import (
+    enrich_user as abac_enrich_user,
+    filter_by_entity,
+    assert_entity_access,
+    get_abac_flags,
+    allowed_entities,
+)
+from email_services import send_email, email_config_status, smtp_configured
+from auth_security import make_token, parse_token, verify_password, demo_mode_enabled
+from auth_gate import RequireApiAuthMiddleware
+from oidc_services import (
+    build_authorization_redirect,
+    email_from_token_response,
+    exchange_code,
+    post_login_url,
+    public_config as oidc_public_config,
+    require_oidc_config,
+    resolve_local_user,
+    verify_state,
+)
+from authz import capabilities_for, can_write, deny_write_detail
+from evidence_vault import (
+    HashMismatchError,
+    append_custody,
+    ensure_bucket,
+    get_and_verify,
+    new_custody_event,
+    put_object,
+    vault_status,
+)
+from ingestion_lifecycle import (
+    find_duplicate_hashes,
+    persist_commit_mongo,
+    replay_ingestion_run,
+    restore_operational_store,
+    reverse_ingestion_run,
+    session_file_hashes,
+    snapshot_operational_store,
+)
+from store_authority import maybe_refresh_before_read, store_authority_mode
+from optimistic_lock import bump_version, check_expected_version, ensure_version
+from idempotency import get_idempotent_response, put_idempotent_response, scoped_idempotency_key
+from workflow_outbox import (
+    JOB_PTP_MONITOR,
+    JOB_SLA_MONITOR,
+    drain_outbox,
+    enqueue_and_process,
+    enqueue_job,
+    ensure_outbox_indexes,
+    list_jobs,
+    outbox_stats,
+    poll_interval_seconds,
+    ptp_schedule_seconds,
+    schedule_dedupe_key,
+    sla_schedule_seconds,
+)
+from workflow_handlers import default_handlers
+from observability import current_trace_context, observability_status, setup_observability
+from ai_governance import (
+    complete_chat,
+    deterministic_risk_summary,
+    get_prompt,
+    heuristic_evidence_score,
+    list_prompts,
+    make_provenance,
+)
+from export_services import build_cfo_pdf, build_cfo_xlsx, export_filename
+from search_services import search_store
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
@@ -75,7 +183,7 @@ db = client[os.environ['DB_NAME']]
 app = FastAPI(title="One Touch Audit — Receivables Assurance")
 api = APIRouter(prefix="/api")
 
-# In-memory cache of computed views (rebuilt at startup, updated as state changes)
+# In-memory cache hydrated from Mongo on startup (Mongo is authoritative SoT for ops state)
 STORE: Dict[str, Any] = {
     "users": {},
     "parties": [],
@@ -98,29 +206,35 @@ STORE: Dict[str, Any] = {
     "comm_templates": [],
     "communications": [],
     "nba_recommendations": [],
+    "dispute_cases": [],
+    "waiver_requests": [],
+    "exit_cases": [],
+    "litigation_cases": [],
+    "sd_adjustments": [],
+    "provision_recommendations": [],
+    "forecasts": [],
+    "period_snapshots": {},  # period -> snapshot doc (Loop 7)
 }
 
 # ---------------- Auth ----------------
-JWT_SECRET = os.environ.get('JWT_SECRET', 'dev-secret')
+def _cors_origins() -> List[str]:
+    raw = os.environ.get("CORS_ORIGINS", "http://localhost:5180").strip()
+    origins = [o.strip() for o in raw.split(",") if o.strip()]
+    return origins or ["http://localhost:5180"]
 
-def _b64u(b: bytes) -> str:
-    return base64.urlsafe_b64encode(b).decode().rstrip("=")
 
-def make_token(payload: dict) -> str:
-    header = _b64u(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode())
-    body = _b64u(json.dumps(payload, separators=(",", ":")).encode())
-    sig = _b64u(hmac.new(JWT_SECRET.encode(), f"{header}.{body}".encode(), hashlib.sha256).digest())
-    return f"{header}.{body}.{sig}"
+def _issue_auth_token(u: dict) -> dict:
+    payload = {
+        "id": u["id"],
+        "email": u["email"],
+        "role": u["role"],
+        "name": u["name"],
+        "department": u.get("department"),
+        "entities": list(u.get("entities") or []),
+    }
+    token = make_token(payload)
+    return {"token": token, "user": {k: v for k, v in u.items() if k != "password"}}
 
-def parse_token(token: str) -> Optional[dict]:
-    try:
-        h, b, s = token.split(".")
-        expected = _b64u(hmac.new(JWT_SECRET.encode(), f"{h}.{b}".encode(), hashlib.sha256).digest())
-        if not hmac.compare_digest(expected, s):
-            return None
-        return json.loads(base64.urlsafe_b64decode(b + "==").decode())
-    except Exception:
-        return None
 
 def current_user(authorization: Optional[str] = Header(None)) -> dict:
     if not authorization or not authorization.startswith("Bearer "):
@@ -128,12 +242,20 @@ def current_user(authorization: Optional[str] = Header(None)) -> dict:
     data = parse_token(authorization[7:])
     if not data:
         raise HTTPException(401, "Invalid token")
-    return data
+    return abac_enrich_user(data, STORE)
 
 
 def require_phase2_write(user: dict) -> None:
     if not can_write_phase2(user):
+        if not can_write(user):
+            raise HTTPException(403, deny_write_detail(user.get("role") or ""))
         raise HTTPException(403, "Role cannot mutate collections / PTP / dunning (SoD)")
+
+
+def require_write(user: dict) -> None:
+    """Platform-wide write gate (External Auditor / AC read-only)."""
+    if not can_write(user):
+        raise HTTPException(403, deny_write_detail(user.get("role") or ""))
 
 
 def require_feature(flag: str) -> None:
@@ -142,22 +264,87 @@ def require_feature(flag: str) -> None:
 
 
 _persist_lock = asyncio.Lock()
-_ptp_scheduler_started = False
+_outbox_worker_started = False
+_main_loop: Optional[asyncio.AbstractEventLoop] = None
+_OUTBOX_HANDLERS = default_handlers()
 
 
 async def persist_phase2_to_mongo() -> None:
     async with _persist_lock:
         snap = phase2_snapshot(STORE)
         await db.phase2_state.replace_one({"_id": "phase2_singleton"}, snap, upsert=True)
+        snap3 = phase3_snapshot(STORE)
+        await db.phase3_state.replace_one({"_id": "phase3_singleton"}, snap3, upsert=True)
+        snap4 = phase4_snapshot(STORE)
+        await db.phase4_state.replace_one({"_id": "phase4_singleton"}, snap4, upsert=True)
+        # Gate 1: core operational domains (tasks, exceptions, audit, …)
+        await persist_core_and_parties(db, STORE, include_parties=False)
 
 
 def schedule_persist_phase2() -> None:
+    """Safe from sync threadpool routes — schedules onto the app event loop.
+    Persists phase2/3/4 + core_state (not full parties rewrite).
+    """
     try:
-        loop = asyncio.get_event_loop()
-        if loop.is_running():
-            loop.create_task(persist_phase2_to_mongo())
+        loop = _main_loop
+        if loop is None or not loop.is_running():
+            try:
+                loop = asyncio.get_running_loop()
+            except RuntimeError:
+                return
+        asyncio.run_coroutine_threadsafe(persist_phase2_to_mongo(), loop)
     except Exception:
         logging.exception("schedule_persist_phase2 failed")
+
+
+async def persist_all_including_parties() -> None:
+    async with _persist_lock:
+        snap = phase2_snapshot(STORE)
+        await db.phase2_state.replace_one({"_id": "phase2_singleton"}, snap, upsert=True)
+        snap3 = phase3_snapshot(STORE)
+        await db.phase3_state.replace_one({"_id": "phase3_singleton"}, snap3, upsert=True)
+        snap4 = phase4_snapshot(STORE)
+        await db.phase4_state.replace_one({"_id": "phase4_singleton"}, snap4, upsert=True)
+        await persist_core_and_parties(db, STORE, include_parties=True)
+
+
+async def load_core_from_mongo() -> None:
+    """Hydrate parties + core_state from Mongo when present (Gate 1 SoT)."""
+    await ensure_core_indexes(db)
+    party_count = await db.parties.count_documents({})
+    core_doc = await load_core_state(db)
+
+    if force_reseed():
+        logging.warning("OTA_FORCE_RESEED=1 — keeping process seed and rewriting Mongo")
+        await persist_core_and_parties(db, STORE, include_parties=True)
+        return
+
+    if party_count > 0:
+        parties = await load_parties_collection(db)
+        STORE["parties"] = parties
+        if core_doc:
+            apply_core_snapshot(STORE, core_doc)
+            ensure_dq_store(STORE)
+            logging.info(
+                "Loaded SoT from Mongo: parties=%s tasks=%s exceptions=%s",
+                len(parties),
+                len(STORE.get("tasks") or []),
+                len(STORE.get("exceptions") or []),
+            )
+        else:
+            rebuild_derived_state(parties)
+            ensure_dq_store(STORE)
+            apply_audit_to_store(STORE, source="mongo_bootstrap")
+            await persist_core_and_parties(db, STORE, include_parties=False)
+            logging.info("Loaded parties from Mongo; rebuilt derived state and saved core_state")
+    else:
+        # Bootstrap empty DB from seed already loaded via load_seed()
+        await persist_core_and_parties(db, STORE, include_parties=True)
+        logging.info(
+            "Bootstrapped Mongo SoT from seed: parties=%s tasks=%s",
+            len(STORE.get("parties") or []),
+            len(STORE.get("tasks") or []),
+        )
 
 
 async def load_phase2_from_mongo() -> None:
@@ -173,33 +360,95 @@ async def load_phase2_from_mongo() -> None:
         )
     else:
         seed_phase2(STORE)
+    doc3 = await db.phase3_state.find_one({"_id": "phase3_singleton"})
+    if doc3:
+        doc3.pop("_id", None)
+        apply_phase3_snapshot(STORE, doc3)
+        logging.info(
+            "Loaded Phase3 from Mongo: disputes=%s exits=%s lit=%s",
+            len(STORE.get("dispute_cases") or []),
+            len(STORE.get("exit_cases") or []),
+            len(STORE.get("litigation_cases") or []),
+        )
+    else:
+        seed_phase3(STORE)
+    doc4 = await db.phase4_state.find_one({"_id": "phase4_singleton"})
+    if doc4:
+        doc4.pop("_id", None)
+        apply_phase4_snapshot(STORE, doc4)
+        logging.info(
+            "Loaded Phase4 from Mongo: provisions=%s forecasts=%s",
+            len(STORE.get("provision_recommendations") or []),
+            len(STORE.get("forecasts") or []),
+        )
+    else:
+        seed_phase4(STORE)
 
 
-async def ptp_monitor_scheduler_loop() -> None:
-    """Nightly-style loop — interval from OTA_PTP_MONITOR_SECONDS (default 86400)."""
-    interval = int(os.environ.get("OTA_PTP_MONITOR_SECONDS", "86400"))
-    interval = max(60, interval)
-    logging.info("PTP monitor scheduler started (every %ss)", interval)
+async def outbox_worker_loop() -> None:
+    """Poll Mongo outbox; enqueue scheduled SLA/PTP ticks; drain pending jobs."""
+    poll = poll_interval_seconds()
+    sla_every = sla_schedule_seconds()
+    ptp_every = ptp_schedule_seconds()
+    logging.info(
+        "Outbox worker started (poll=%ss sla=%ss ptp=%ss)",
+        poll,
+        sla_every,
+        ptp_every,
+    )
+    try:
+        await ensure_outbox_indexes(db)
+    except Exception:
+        logging.exception("Outbox index ensure failed")
     while True:
-        await asyncio.sleep(interval)
+        await asyncio.sleep(poll)
         try:
+            # Scheduled enqueue (dedupe_key buckets prevent double schedule fire)
+            await enqueue_job(
+                db,
+                job_type=JOB_SLA_MONITOR,
+                dedupe_key=schedule_dedupe_key(JOB_SLA_MONITOR, sla_every),
+                payload={"actor": "scheduler", "source": "schedule"},
+            )
             if feature_enabled("domain.ptp"):
-                result = monitor_promises(STORE)
-                if result.get("newly_broken"):
-                    STORE["audit_trail"].insert(0, {
-                        "id": f"AT-{uuid.uuid4().hex[:8].upper()}",
-                        "at": datetime.now(timezone.utc).isoformat(),
-                        "actor": "scheduler",
-                        "action": "ptp_monitor_scheduled",
-                        "entity_type": "promise",
-                        "entity_id": "batch",
-                        "details": f"newly_broken={result['newly_broken']}",
-                        "event": "PTP Monitor (scheduled)",
-                    })
-                    await persist_phase2_to_mongo()
-                    logging.info("Scheduled PTP monitor: newly_broken=%s", result["newly_broken"])
+                await enqueue_job(
+                    db,
+                    job_type=JOB_PTP_MONITOR,
+                    dedupe_key=schedule_dedupe_key(JOB_PTP_MONITOR, ptp_every),
+                    payload={"actor": "scheduler", "source": "schedule"},
+                )
+            await drain_outbox(
+                db,
+                handlers=_OUTBOX_HANDLERS,
+                store=STORE,
+                max_jobs=20,
+                persist=persist_phase2_to_mongo,
+            )
         except Exception:
-            logging.exception("PTP monitor scheduler tick failed")
+            logging.exception("Outbox worker tick failed")
+
+
+async def _run_outbox_job(
+    job_type: str,
+    *,
+    actor: str,
+    dedupe_key: Optional[str] = None,
+    payload: Optional[Dict[str, Any]] = None,
+    inject_fail_after_handler: bool = False,
+) -> Dict[str, Any]:
+    body = dict(payload or {})
+    body.setdefault("actor", actor)
+    key = dedupe_key or f"{job_type}:manual:{uuid.uuid4().hex}"
+    return await enqueue_and_process(
+        db,
+        job_type=job_type,
+        dedupe_key=key,
+        handlers=_OUTBOX_HANDLERS,
+        store=STORE,
+        payload=body,
+        persist=persist_phase2_to_mongo,
+        inject_fail_after_handler=inject_fail_after_handler,
+    )
 
 
 # ---------------- Seed Data ----------------
@@ -234,19 +483,19 @@ def party_entity_code(party: Dict[str, Any]) -> str:
     return raw
 
 DEMO_USERS = [
-    {"id": "u-cfo", "email": "cfo@onetouch.audit", "password": "demo123", "name": "Marion Acheson", "role": "CFO", "department": "Finance"},
-    {"id": "u-ia", "email": "ia.head@onetouch.audit", "password": "demo123", "name": "Priya Sharma", "role": "Group IA Head", "department": "Internal Audit"},
-    {"id": "u-fc", "email": "fin.controller@onetouch.audit", "password": "demo123", "name": "Rajesh Mehta", "role": "Finance Controller", "department": "Finance"},
-    {"id": "u-leg", "email": "legal@onetouch.audit", "password": "demo123", "name": "Anita Kapoor", "role": "Legal Manager", "department": "Legal"},
-    {"id": "u-col", "email": "collection@onetouch.audit", "password": "demo123", "name": "Vikram Singh", "role": "Collection Manager", "department": "Collections"},
-    {"id": "u-lease", "email": "leasing@onetouch.audit", "password": "demo123", "name": "Neha Patel", "role": "Leasing Manager", "department": "Leasing"},
-    {"id": "u-dh1", "email": "dh.finance@onetouch.audit", "password": "demo123", "name": "Arun Desai", "role": "Department Head", "department": "Finance"},
-    {"id": "u-tl1", "email": "tl.collections@onetouch.audit", "password": "demo123", "name": "Sneha Iyer", "role": "Team Lead", "department": "Collections"},
-    {"id": "u-del1", "email": "delegate1@onetouch.audit", "password": "demo123", "name": "Karan Reddy", "role": "Delegate", "department": "Collections"},
-    {"id": "u-del2", "email": "delegate2@onetouch.audit", "password": "demo123", "name": "Meera Joshi", "role": "Delegate", "department": "Legal"},
-    {"id": "u-ext", "email": "ext.audit@onetouch.audit", "password": "demo123", "name": "Sanjay Gupta (BDO)", "role": "External Auditor", "department": "External"},
-    {"id": "u-ac", "email": "audit.committee@onetouch.audit", "password": "demo123", "name": "R. Subramanian", "role": "Audit Committee", "department": "Board"},
-    {"id": "u-admin", "email": "admin@onetouch.audit", "password": "demo123", "name": "System Admin", "role": "Admin", "department": "IT"},
+    {"id": "u-cfo", "email": "cfo@onetouch.audit", "name": "Marion Acheson", "role": "CFO", "department": "Finance", "entities": []},
+    {"id": "u-ia", "email": "ia.head@onetouch.audit", "name": "Priya Sharma", "role": "Group IA Head", "department": "Internal Audit", "entities": []},
+    {"id": "u-fc", "email": "fin.controller@onetouch.audit", "name": "Rajesh Mehta", "role": "Finance Controller", "department": "Finance", "entities": []},
+    {"id": "u-leg", "email": "legal@onetouch.audit", "name": "Anita Kapoor", "role": "Legal Manager", "department": "Legal", "entities": ["PP", "PMP", "MOA"]},
+    {"id": "u-col", "email": "collection@onetouch.audit", "name": "Vikram Singh", "role": "Collection Manager", "department": "Collections", "entities": ["PP", "PMM"]},
+    {"id": "u-lease", "email": "leasing@onetouch.audit", "name": "Neha Patel", "role": "Leasing Manager", "department": "Leasing", "entities": ["PMP", "PMB"]},
+    {"id": "u-dh1", "email": "dh.finance@onetouch.audit", "name": "Arun Desai", "role": "Department Head", "department": "Finance", "entities": ["PP", "PMM", "PMP"]},
+    {"id": "u-tl1", "email": "tl.collections@onetouch.audit", "name": "Sneha Iyer", "role": "Team Lead", "department": "Collections", "entities": ["PP"]},
+    {"id": "u-del1", "email": "delegate1@onetouch.audit", "name": "Karan Reddy", "role": "Delegate", "department": "Collections", "entities": ["PP"]},
+    {"id": "u-del2", "email": "delegate2@onetouch.audit", "name": "Meera Joshi", "role": "Delegate", "department": "Legal", "entities": ["PP", "PMP"]},
+    {"id": "u-ext", "email": "ext.audit@onetouch.audit", "name": "Sanjay Gupta (BDO)", "role": "External Auditor", "department": "External", "entities": []},
+    {"id": "u-ac", "email": "audit.committee@onetouch.audit", "name": "R. Subramanian", "role": "Audit Committee", "department": "Board", "entities": []},
+    {"id": "u-admin", "email": "admin@onetouch.audit", "name": "System Admin", "role": "Admin", "department": "IT", "entities": []},
 ]
 
 CONTROL_LIBRARY = [
@@ -554,12 +803,43 @@ def load_seed():
     ensure_dq_store(STORE)
     apply_audit_to_store(STORE, source="seed")
     seed_phase2(STORE)
+    seed_phase3(STORE)
+    seed_phase4(STORE)
 
 load_seed()
 
 # ---------------- Helpers ----------------
 def sum_by(items, key, predicate=None):
-    return sum((i.get(key, 0) or 0) for i in items if (predicate is None or predicate(i)))
+    """Decimal-safe money sum (JSON float)."""
+    return sum_money(items, key, predicate)
+
+
+def _sla_trend_from_tasks(tasks: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Bucket open SLA breaches by ISO week of due_at / created_at — never invent series."""
+    from collections import Counter
+
+    counts: Counter = Counter()
+    for t in tasks or []:
+        if (t.get("status") or "") == "Closed":
+            continue
+        if float(t.get("sla_consumed_pct") or 0) < 100:
+            continue
+        raw = t.get("due_at") or t.get("created_at") or t.get("updated_at") or ""
+        week = None
+        try:
+            dt = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+            iso = dt.isocalendar()
+            week = f"{iso[0]}-W{iso[1]:02d}"
+        except Exception:
+            week = "unknown"
+        counts[week] += 1
+    series = [{"week": w, "breached": counts[w]} for w in sorted(counts.keys())]
+    return {
+        "series": series[-8:],
+        "synthetic": False,
+        "source": "open_tasks_sla_consumed_pct>=100",
+    }
+
 
 def by_entity(items, ent):
     return [i for i in items if i.get("entity") == ent]
@@ -816,34 +1096,104 @@ class LoginIn(BaseModel):
     email: str
     password: str
 
+
+class DemoLoginIn(BaseModel):
+    email: str
+
+
 @api.post("/auth/login")
 def login(body: LoginIn):
     u = STORE["users"].get(body.email)
-    if not u or u["password"] != body.password:
+    if not u or not verify_password(body.password):
         raise HTTPException(401, "Invalid credentials")
-    token = make_token({"id": u["id"], "email": u["email"], "role": u["role"], "name": u["name"], "department": u.get("department")})
-    return {"token": token, "user": {k: v for k, v in u.items() if k != "password"}}
+    return _issue_auth_token(u)
+
+
+@api.post("/auth/demo-login")
+def demo_login(body: DemoLoginIn):
+    if not demo_mode_enabled():
+        raise HTTPException(
+            status_code=403,
+            detail={"code": "demo_disabled", "message": "Demo login disabled (OTA_DEMO_MODE=0)"},
+        )
+    u = STORE["users"].get(body.email)
+    if not u:
+        raise HTTPException(401, "Invalid credentials")
+    return _issue_auth_token(u)
+
+
+@api.get("/auth/demo-config")
+def demo_config():
+    return {"demo_mode": demo_mode_enabled()}
+
+
+@api.get("/auth/oidc/config")
+def auth_oidc_config():
+    """Public: whether SSO is enabled (staging Keycloak overlay)."""
+    return oidc_public_config()
+
+
+@api.get("/auth/oidc/login")
+def auth_oidc_login():
+    ok, err = require_oidc_config()
+    if not ok:
+        raise HTTPException(status_code=503, detail={"code": err or "oidc_unavailable"})
+    return RedirectResponse(url=build_authorization_redirect(), status_code=302)
+
+
+@api.get("/auth/oidc/callback")
+def auth_oidc_callback(code: Optional[str] = None, state: Optional[str] = None, error: Optional[str] = None):
+    """Keycloak redirect target — exchange code, mint app JWT, bounce to SPA."""
+    ok, err = require_oidc_config()
+    if not ok:
+        raise HTTPException(status_code=503, detail={"code": err or "oidc_unavailable"})
+    if error:
+        raise HTTPException(status_code=400, detail={"code": "oidc_provider_error", "message": error})
+    if not code or not state or not verify_state(state):
+        raise HTTPException(status_code=400, detail={"code": "oidc_invalid_state_or_code"})
+    try:
+        tokens = exchange_code(code)
+    except Exception as exc:
+        logging.exception("OIDC token exchange failed")
+        raise HTTPException(status_code=502, detail={"code": "oidc_token_exchange_failed", "message": str(exc)[:120]})
+    email = email_from_token_response(tokens)
+    if not email:
+        raise HTTPException(status_code=401, detail={"code": "oidc_email_missing"})
+    u = resolve_local_user(STORE, email)
+    if not u:
+        raise HTTPException(
+            status_code=403,
+            detail={"code": "oidc_user_not_provisioned", "message": f"No local user for {email}"},
+        )
+    issued = _issue_auth_token(u)
+    return RedirectResponse(url=post_login_url(issued["token"]), status_code=302)
+
 
 @api.get("/auth/me")
 def me(user=Depends(current_user)):
-    return {"user": user}
+    full = abac_enrich_user(user, STORE)
+    view = {k: v for k, v in full.items() if k != "password"}
+    return {"user": view, "capabilities": capabilities_for(full)}
+
+
+@api.get("/auth/capabilities")
+def auth_capabilities(user=Depends(current_user)):
+    full = abac_enrich_user(user, STORE)
+    return {"capabilities": capabilities_for(full)}
+
 
 @api.get("/auth/users")
-def all_users():
+def all_users(user=Depends(current_user)):
     return {"users": [{k: v for k, v in u.items() if k != "password"} for u in DEMO_USERS]}
 
 # ---------------- API: Dashboards ----------------
-LIVE_PERIOD = "2026-02"
-AVAILABLE_PERIODS = ["2026-02", "2026-01", "2025-12"]
+# LIVE_PERIOD / AVAILABLE_PERIODS imported from period_snapshots (Loop 7)
 DEPARTMENTS = ["Finance", "Collections", "Legal", "Leasing", "Internal Audit"]
-PROCESS_VIEWS = {
-    "all": None,
-    "ageing": "Ageing",
-    "controls": "Completeness",
-    "accuracy": "Accuracy",
-    "provision": "Provision",
-    "evidence": "Evidence",
-    "workflow": "Workflow",
+# Partywise.xlsx "Consider/No consider" — global CFO reporting filter
+CONSIDER_FILTERS = {
+    "all": "All (gross + managed)",
+    "consider": "Consider",
+    "not_consider": "No consider",
 }
 COST_CENTER_REGIONS = {
     "west": "West",
@@ -862,29 +1212,39 @@ def _filter_cfo_context(
     period: Optional[str] = None,
     department: Optional[str] = None,
     cost_center: Optional[str] = None,
-    process: Optional[str] = None,
+    consider: Optional[str] = None,
+    process: Optional[str] = None,  # legacy URL param ignored
 ):
     """Apply reporting-context filters. Returns (parties, tasks, excs, meta)."""
     period = (period or LIVE_PERIOD).strip()
     entity = (entity or "").strip() or None
     department = (department or "").strip() or None
     cost_center = (cost_center or "").strip().lower() or None
-    process = (process or "all").strip().lower() or "all"
+    # Prefer new consider filter; ignore legacy process=
+    consider = (consider or "all").strip().lower() or "all"
+    if consider not in CONSIDER_FILTERS:
+        consider = "all"
 
-    snapshot_missing = period != LIVE_PERIOD
-    parties = list(STORE["parties"])
-    tasks = list(STORE["tasks"])
-    excs = list(STORE["exceptions"])
+    parties, tasks, excs, period_meta = resolve_period_population(
+        period,
+        STORE["parties"],
+        STORE["tasks"],
+        STORE["exceptions"],
+        STORE.get("period_snapshots") or {},
+    )
 
-    if snapshot_missing:
+    if period_meta.get("snapshot_missing"):
         return [], [], [], {
             "entity": entity,
             "period": period,
             "department": department,
             "cost_center": cost_center,
-            "process": process if process != "all" else None,
+            "consider": consider if consider != "all" else None,
             "snapshot_missing": True,
             "live_period": LIVE_PERIOD,
+            "snapshot_id": None,
+            "as_of": None,
+            "lineage": period_meta.get("lineage"),
         }
 
     if cost_center and cost_center in COST_CENTER_REGIONS:
@@ -902,36 +1262,153 @@ def _filter_cfo_context(
         tasks = [t for t in tasks if t.get("department") == department]
         excs = [e for e in excs if e.get("recommended_department") == department]
 
-    process_group = PROCESS_VIEWS.get(process)
-    if process_group:
-        excs = [e for e in excs if e.get("control_group") == process_group]
-        exc_ids = {e["id"] for e in excs}
-        tasks = [t for t in tasks if t.get("exception_id") in exc_ids]
+    # Partywise "Consider/No consider" column
+    if consider == "consider":
+        parties = [p for p in parties if is_considered(p)]
+    elif consider == "not_consider":
+        parties = [p for p in parties if not is_considered(p)]
+
+    if consider in ("consider", "not_consider"):
+        party_ids = {p.get("id") for p in parties}
+        party_keys = {(p.get("entity"), p.get("party")) for p in parties}
+        tasks = [
+            t for t in tasks
+            if t.get("party_id") in party_ids
+            or (t.get("entity"), t.get("party")) in party_keys
+        ]
+        excs = [
+            e for e in excs
+            if e.get("party_id") in party_ids
+            or (e.get("entity"), e.get("party")) in party_keys
+        ]
 
     return parties, tasks, excs, {
         "entity": entity,
         "period": period,
         "department": department,
         "cost_center": cost_center,
-        "process": process if process != "all" else None,
+        "consider": consider if consider != "all" else None,
         "snapshot_missing": False,
         "live_period": LIVE_PERIOD,
+        "snapshot_id": period_meta.get("snapshot_id"),
+        "as_of": period_meta.get("as_of"),
+        "snapshot_source": period_meta.get("snapshot_source"),
+        "lineage": period_meta.get("lineage"),
+    }
+
+
+@api.get("/periods")
+def list_periods(user=Depends(current_user)):
+    """List reporting periods with live / available / missing snapshot status."""
+    return {
+        "live_period": LIVE_PERIOD,
+        "periods": list_period_status(STORE.get("period_snapshots") or {}),
+    }
+
+
+@api.get("/periods/{period}")
+def get_period(period: str, user=Depends(current_user)):
+    period = (period or "").strip()
+    if period == LIVE_PERIOD:
+        return {
+            "period": period,
+            "status": "live",
+            "snapshot_id": f"LIVE-{LIVE_PERIOD}",
+            "party_count": len(STORE.get("parties") or []),
+            "as_of": datetime.now(timezone.utc).isoformat(),
+            "snapshot_missing": False,
+        }
+    snap = (STORE.get("period_snapshots") or {}).get(period)
+    if not snap:
+        return {
+            "period": period,
+            "status": "missing",
+            "snapshot_id": None,
+            "party_count": 0,
+            "as_of": None,
+            "snapshot_missing": True,
+        }
+    return {
+        "period": period,
+        "status": "available",
+        "snapshot_id": snap.get("snapshot_id"),
+        "party_count": snap.get("party_count") or len(snap.get("parties") or []),
+        "as_of": snap.get("as_of"),
+        "source": snap.get("source"),
+        "snapshot_missing": False,
+    }
+
+
+@api.post("/periods/{period}/capture")
+def capture_period_snapshot(period: str, user=Depends(current_user)):
+    """Capture current live parties as a frozen snapshot for `period` (non-live only)."""
+    period = (period or "").strip()
+    if not period:
+        raise HTTPException(400, "period required")
+    if period == LIVE_PERIOD:
+        raise HTTPException(400, f"Cannot capture over live period {LIVE_PERIOD}")
+    doc = build_snapshot_doc(
+        period,
+        STORE.get("parties") or [],
+        tasks=[],
+        exceptions=[],
+        source="capture",
+        as_of=datetime.now(timezone.utc).isoformat(),
+        scale=None,
+    )
+    STORE.setdefault("period_snapshots", {})[period] = doc
+
+    async def _persist():
+        await replace_period_snapshot(db, doc)
+
+    try:
+        loop = _main_loop
+        if loop is not None and loop.is_running():
+            asyncio.run_coroutine_threadsafe(_persist(), loop)
+    except Exception:
+        logging.exception("period snapshot persist schedule failed")
+
+    STORE["audit_trail"].append({
+        "id": f"AT-{len(STORE['audit_trail'])+1:05d}",
+        "ts": datetime.now(timezone.utc).isoformat(),
+        "actor": user.get("email"),
+        "action": "period_snapshot_capture",
+        "period": period,
+        "snapshot_id": doc["snapshot_id"],
+        "party_count": doc["party_count"],
+    })
+    schedule_persist_phase2()
+    return {
+        "status": "ok",
+        "period": period,
+        "snapshot_id": doc["snapshot_id"],
+        "party_count": doc["party_count"],
+        "as_of": doc["as_of"],
     }
 
 
 @api.get("/dashboard/cfo")
-def cfo_dashboard(
+async def cfo_dashboard(
     entity: Optional[str] = None,
     period: Optional[str] = None,
     department: Optional[str] = None,
     cost_center: Optional[str] = None,
+    consider: Optional[str] = None,
     process: Optional[str] = None,
 ):
+    await maybe_refresh_before_read(db, STORE)
     parties, tasks, excs, filters = _filter_cfo_context(
         entity=entity, period=period, department=department,
-        cost_center=cost_center, process=process,
+        cost_center=cost_center, consider=consider, process=process,
     )
-    managed = considered_parties(parties)
+    consider_mode = (consider or "all").strip().lower() or "all"
+    if consider_mode not in CONSIDER_FILTERS:
+        consider_mode = "all"
+    # Default (all): net KPIs stay on Excel Consider portfolio. Explicit filter scopes money tiles too.
+    if consider_mode == "all":
+        managed = considered_parties(parties)
+    else:
+        managed = parties
 
     total_total = sum_by(parties, "total")
     exp_90 = sum_by(parties, "b_91_180") + sum_by(parties, "b_181_360") + sum_by(parties, "b_361_730") + sum_by(parties, "b_above_730")
@@ -950,21 +1427,22 @@ def cfo_dashboard(
     closed_month = [t for t in tasks if t["status"] == "Closed"]
 
     entity_exp = {}
+    managed_ids = {p.get("id") for p in managed}
     for p in parties:
         e = p["entity"]
         entity_exp.setdefault(e, {"entity": e, "entity_name": entity_name(e), "total": 0, "net_os": 0, "provision": 0, "net_after": 0, "parties": 0,
                                   "managed_parties": 0, "exp_90": 0, "exp_180": 0, "exp_360": 0, "exp_730": 0, "high_risk_cases": 0})
         d = entity_exp[e]
-        d["total"] += p.get("total", 0) or 0
+        d["total"] = add_money(d["total"], p.get("total"))
         d["parties"] += 1
-        d["exp_90"] += (p.get("b_91_180", 0) or 0) + (p.get("b_181_360", 0) or 0) + (p.get("b_361_730", 0) or 0) + (p.get("b_above_730", 0) or 0)
-        d["exp_180"] += (p.get("b_181_360", 0) or 0) + (p.get("b_361_730", 0) or 0) + (p.get("b_above_730", 0) or 0)
-        d["exp_360"] += (p.get("b_361_730", 0) or 0) + (p.get("b_above_730", 0) or 0)
-        d["exp_730"] += p.get("b_above_730", 0) or 0
-        if is_considered(p):
-            d["net_os"] += p.get("net_os", 0) or 0
-            d["provision"] += p.get("provision", 0) or 0
-            d["net_after"] += p.get("net_after_provision", 0) or 0
+        d["exp_90"] = add_money(d["exp_90"], p.get("b_91_180"), p.get("b_181_360"), p.get("b_361_730"), p.get("b_above_730"))
+        d["exp_180"] = add_money(d["exp_180"], p.get("b_181_360"), p.get("b_361_730"), p.get("b_above_730"))
+        d["exp_360"] = add_money(d["exp_360"], p.get("b_361_730"), p.get("b_above_730"))
+        d["exp_730"] = add_money(d["exp_730"], p.get("b_above_730"))
+        if p.get("id") in managed_ids:
+            d["net_os"] = add_money(d["net_os"], p.get("net_os"))
+            d["provision"] = add_money(d["provision"], p.get("provision"))
+            d["net_after"] = add_money(d["net_after"], p.get("net_after_provision"))
             d["managed_parties"] += 1
             if p["risk_band"] in ("Very High", "Critical"): d["high_risk_cases"] += 1
 
@@ -978,14 +1456,10 @@ def cfo_dashboard(
             row[b] = len([p for p in managed if p["entity"] == e["entity"] and p["risk_band"] == b])
         heatmap.append(row)
 
-    top20 = sorted(managed, key=lambda p: -(p.get("net_after_provision", 0) or 0))[:20]
+    top20 = sorted(managed, key=lambda p: -float(money(p.get("net_after_provision"))))[:20]
 
-    open_all = max(1, len([t for t in STORE["tasks"] if t["status"] != "Closed"]))
-    scale = max(0.15, len(open_tasks) / open_all) if not filters.get("snapshot_missing") else 0
-    sla_trend = []
-    for w in range(8):
-        base = max(2, int(15 - w + (w % 3)))
-        sla_trend.append({"week": f"2026-W{18+w:02d}", "breached": max(0, int(round(base * scale)))})
+    sla_pack = _sla_trend_from_tasks(tasks)
+    sla_trend = sla_pack["series"]
 
     dept_overdue = {}
     for t in tasks:
@@ -993,6 +1467,12 @@ def cfo_dashboard(
             d = t["department"]
             dept_overdue[d] = dept_overdue.get(d, 0) + 1
     dept_overdue_list = [{"department": k, "count": v} for k, v in dept_overdue.items()]
+
+    net_source = {
+        "all": "Partywise/PPT rows where Consider/No consider = Consider (default managed portfolio)",
+        "consider": "Partywise rows where Consider/No consider = Consider",
+        "not_consider": "Partywise rows where Consider/No consider ≠ Consider",
+    }.get(consider_mode, "Partywise Consider portfolio")
 
     return {
         "kpis": {
@@ -1019,6 +1499,7 @@ def cfo_dashboard(
         "heatmap": heatmap,
         "top20": top20,
         "sla_trend": sla_trend,
+        "sla_trend_meta": {"synthetic": sla_pack["synthetic"], "source": sla_pack["source"]},
         "dept_overdue": dept_overdue_list,
         "ageing_waterfall": [
             {"bucket": "0-30", "amount": sum_by(parties, "b_0_30")},
@@ -1033,7 +1514,7 @@ def cfo_dashboard(
             "all_parties": len(parties),
             "considered_parties": len(managed),
             "gross_source": "Partywise.xlsx Total (= Main.xlsx Total)",
-            "net_source": "Partywise/PPT rows where Consider/No consider = Consider",
+            "net_source": net_source,
         },
         "filters": {
             **filters,
@@ -1042,18 +1523,148 @@ def cfo_dashboard(
                 "periods": AVAILABLE_PERIODS,
                 "departments": DEPARTMENTS,
                 "cost_centers": [{"code": k, "name": f"{v} region"} for k, v in COST_CENTER_REGIONS.items()],
-                "processes": [
-                    {"code": "all", "name": "All processes"},
-                    {"code": "ageing", "name": "Ageing"},
-                    {"code": "accuracy", "name": "Accuracy"},
-                    {"code": "provision", "name": "Provision"},
-                    {"code": "evidence", "name": "Evidence"},
-                    {"code": "workflow", "name": "Workflow"},
-                    {"code": "controls", "name": "Completeness"},
+                "consider_options": [
+                    {"code": code, "name": label} for code, label in CONSIDER_FILTERS.items()
                 ],
             },
         },
+        "lineage": filters.get("lineage") or {
+            "snapshot_id": filters.get("snapshot_id"),
+            "period": filters.get("period"),
+            "as_of": filters.get("as_of"),
+            "formula_id": "cfo_dashboard_v1",
+            "population": "parties",
+            "exclusions": [],
+            "live": filters.get("period") == LIVE_PERIOD and not filters.get("snapshot_missing"),
+            "snapshot_missing": bool(filters.get("snapshot_missing")),
+        },
     }
+
+
+def _cfo_export_payload(
+    entity: Optional[str] = None,
+    period: Optional[str] = None,
+    department: Optional[str] = None,
+    cost_center: Optional[str] = None,
+    consider: Optional[str] = None,
+) -> Dict[str, Any]:
+    dash = cfo_dashboard(
+        entity=entity,
+        period=period,
+        department=department,
+        cost_center=cost_center,
+        consider=consider,
+    )
+    kpis = dash.get("kpis") or {}
+    # Prefer human-readable INR where available on nested portfolio context
+    pretty = {}
+    for k, v in kpis.items():
+        if isinstance(v, (int, float)) and k not in (
+            "open_exceptions", "open_tasks", "sla_breached", "pre_breach_alerts",
+            "cfo_escalations", "closed_month", "high_risk_cases",
+            "parties_total", "parties_considered", "evidence_pending",
+        ):
+            pretty[k] = fmt_inr(v)
+        else:
+            pretty[k] = v
+    top = []
+    for p in dash.get("top20") or []:
+        top.append({
+            "party": p.get("party"),
+            "entity": p.get("entity"),
+            "risk_band": p.get("risk_band"),
+            "net_after_provision": p.get("net_after_provision"),
+            "net_after_provision_fmt": fmt_inr(p.get("net_after_provision")),
+            "ia_remark": p.get("ia_remark"),
+        })
+    filt = {
+        "entity": entity or "",
+        "period": period or "",
+        "department": department or "",
+        "cost_center": cost_center or "",
+        "consider": consider or "",
+    }
+    return {
+        "kpis": pretty,
+        "top_parties": top,
+        "lineage": dash.get("lineage") or {},
+        "filters": filt,
+    }
+
+
+@api.get("/exports/cfo.xlsx")
+def export_cfo_xlsx(
+    entity: Optional[str] = None,
+    period: Optional[str] = None,
+    department: Optional[str] = None,
+    cost_center: Optional[str] = None,
+    consider: Optional[str] = None,
+    user=Depends(current_user),
+):
+    payload = _cfo_export_payload(entity, period, department, cost_center, consider)
+    data = build_cfo_xlsx(
+        kpis=payload["kpis"],
+        top_parties=payload["top_parties"],
+        lineage=payload["lineage"],
+        filters=payload["filters"],
+    )
+    name = export_filename("dashboard", "xlsx")
+    return Response(
+        content=data,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
+    )
+
+
+@api.get("/exports/cfo.pdf")
+def export_cfo_pdf(
+    entity: Optional[str] = None,
+    period: Optional[str] = None,
+    department: Optional[str] = None,
+    cost_center: Optional[str] = None,
+    consider: Optional[str] = None,
+    user=Depends(current_user),
+):
+    payload = _cfo_export_payload(entity, period, department, cost_center, consider)
+    data = build_cfo_pdf(
+        kpis=payload["kpis"],
+        top_parties=payload["top_parties"],
+        lineage=payload["lineage"],
+        filters=payload["filters"],
+    )
+    name = export_filename("dashboard", "pdf")
+    return Response(
+        content=data,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
+    )
+
+
+@api.get("/search")
+def global_search(q: str = "", limit: int = 25, user=Depends(current_user)):
+    return search_store(STORE, q, limit=min(50, max(1, limit)))
+
+
+@api.post("/notifications/{nid}/read")
+def mark_notification_read(nid: str, user=Depends(current_user)):
+    n = next((x for x in STORE.get("notifications") or [] if x.get("id") == nid), None)
+    if not n:
+        raise HTTPException(404, "Notification not found")
+    n["read"] = True
+    schedule_persist_phase2()
+    return {"notification": n}
+
+
+@api.post("/notifications/read-all")
+def mark_all_notifications_read(user=Depends(current_user)):
+    updated = 0
+    for n in STORE.get("notifications") or []:
+        if not n.get("read"):
+            n["read"] = True
+            updated += 1
+    if updated:
+        schedule_persist_phase2()
+    return {"updated": updated}
 
 @api.get("/dashboard/kpi/{kpi_key}")
 def kpi_drilldown(kpi_key: str, entity: Optional[str] = None):
@@ -1090,14 +1701,16 @@ def heatmap_drill(entity: Optional[str] = None, band: Optional[str] = None):
 
 # ---------------- API: Parties / Ageing ----------------
 @api.get("/parties")
-def list_parties(
+async def list_parties(
     entity: Optional[str] = None,
     risk: Optional[str] = None,
     risk_high: Optional[int] = None,
     search: Optional[str] = None,
     limit: int = 500,
+    user=Depends(current_user),
 ):
-    items = STORE["parties"]
+    await maybe_refresh_before_read(db, STORE)
+    items = filter_by_entity(STORE["parties"], user, party_entity_code)
     if entity:
         # Accept code or full name (heatmap / related links)
         name = ENTITY_NAMES.get(entity)
@@ -1119,21 +1732,32 @@ def list_parties(
     if search:
         s = search.lower()
         items = [p for p in items if s in (p["party"] or "").lower() or s in (p["entity"] or "").lower() or s in (p.get("entity_name") or "").lower() or s in str(p.get("tcode", "")).lower()]
-    return {"items": items[:limit], "total": len(items)}
+    return {
+        "items": items[:limit],
+        "total": len(items),
+        "entity_scope": sorted(allowed_entities(user)) if allowed_entities(user) is not None else None,
+    }
 
 @api.get("/parties/{pid}")
-def get_party(pid: str):
+def get_party(pid: str, user=Depends(current_user)):
     p = next((p for p in STORE["parties"] if p["id"] == pid), None)
     if not p: raise HTTPException(404, "Party not found")
+    try:
+        assert_entity_access(p, user, party_entity_code)
+    except PermissionError as e:
+        raise HTTPException(403, str(e))
     related_excs = [e for e in STORE["exceptions"] if e["party_id"] == pid]
     related_tasks = [t for t in STORE["tasks"] if t["party_id"] == pid]
     return {"party": p, "exceptions": related_excs, "tasks": related_tasks}
 
 @api.get("/entities")
-def list_entities():
-    parties = STORE["parties"]
+def list_entities(user=Depends(current_user)):
+    parties = filter_by_entity(STORE["parties"], user, party_entity_code)
+    scope = allowed_entities(user)
     out = []
     for em in ENTITIES_META:
+        if scope is not None and em["code"] not in scope:
+            continue
         ep = [p for p in parties if party_entity_code(p) == em["code"]]
         if not ep: continue
         out.append({
@@ -1146,7 +1770,7 @@ def list_entities():
             "exp_90": sum(((p.get("b_91_180", 0) or 0) + (p.get("b_181_360", 0) or 0) + (p.get("b_361_730", 0) or 0) + (p.get("b_above_730", 0) or 0)) for p in ep),
             "high_risk": len([p for p in ep if p["risk_band"] in ("Very High", "Critical")]),
         })
-    return {"items": out}
+    return {"items": out, "entity_scope": sorted(scope) if scope is not None else None}
 
 @api.get("/ageing/summary")
 def ageing_summary():
@@ -1166,22 +1790,92 @@ def ageing_summary():
 # ---------------- API: Controls ----------------
 @api.get("/controls/library")
 def control_library():
-    return {"items": STORE["controls"]}
+    items = []
+    for c in STORE["controls"]:
+        defn = get_control_definition(c["id"])
+        row = dict(c)
+        if defn:
+            row["version"] = defn.get("version")
+            row["executable"] = True
+            row["population"] = defn.get("population")
+            row["formula"] = defn.get("formula")
+        else:
+            row["version"] = None
+            row["executable"] = False
+            row["population"] = None
+            row["formula"] = None
+        items.append(row)
+    return {
+        "items": items,
+        "executable_count": len(list_executable_definitions()),
+        "engine_version": "1.0.0",
+    }
 
 @api.post("/controls/run")
-def run_controls():
-    runs = STORE["control_runs"]
-    # Add a new run entry
-    now = datetime.now(timezone.utc).isoformat()
-    new_runs = []
-    for c in STORE["controls"]:
-        failed = sum(1 for e in STORE["exceptions"] if e["control_id"] == c["id"])
-        new_runs.append({"id": f"CR-{len(runs)+len(new_runs)+1:05d}", "control_id": c["id"], "week": "live",
-                         "run_at": now, "tested": 306, "failed": failed, "passed": 306 - failed})
-    STORE["control_runs"].extend(new_runs)
-    STORE["audit_trail"].append({"id": f"AT-{len(STORE['audit_trail'])+1:05d}", "event": "Controls Re-Run",
-                                  "actor": "system", "at": now, "details": f"All {len(STORE['controls'])} controls re-tested"})
-    return {"status": "ok", "runs": new_runs[-10:], "total_failed": sum(r["failed"] for r in new_runs)}
+async def run_controls(
+    user=Depends(current_user),
+    idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
+):
+    from idempotency import scoped_idempotency_key, get_idempotent_response, put_idempotent_response
+    
+    # Check idempotency (Loop 22)
+    scoped = scoped_idempotency_key("controls_run", user.get("email", "system"), idempotency_key) if idempotency_key else None
+    if scoped:
+        cached = await get_idempotent_response(db, scoped)
+        if cached is not None:
+            return cached
+    
+    parties = STORE.get("parties") or []
+    snaps = STORE.get("period_snapshots") or {}
+    prior_parties: List[Dict[str, Any]] = []
+    prior_period = None
+    for cand in ("2026-01", "2025-12"):
+        doc = snaps.get(cand) if isinstance(snaps, dict) else None
+        if isinstance(doc, dict) and (doc.get("parties") or []):
+            prior_parties = list(doc.get("parties") or [])
+            prior_period = cand
+            break
+    pack = STORE.get("reporting_pack") or {}
+    ctx = {
+        "tasks": STORE.get("tasks") or [],
+        "exceptions": STORE.get("exceptions") or [],
+        "prior_parties": prior_parties,
+        "prior_period": prior_period,
+        "expected_party_count": pack.get("party_count"),
+        "pack_source": pack.get("source"),
+        "provision_approvals": STORE.get("provision_recommendations") or [],
+        "evidence": STORE.get("evidence") or [],
+    }
+    results, summary = execute_library(
+        STORE.get("controls") or CONTROL_LIBRARY,
+        parties,
+        actor=user.get("email", "system"),
+        ctx=ctx,
+    )
+    STORE["control_runs"].extend(results)
+    STORE["audit_trail"].append({
+        "id": f"AT-{len(STORE['audit_trail'])+1:05d}",
+        "event": "Controls Re-Run",
+        "actor": user.get("email", "system"),
+        "at": datetime.now(timezone.utc).isoformat(),
+        "details": (
+            f"engine={summary['engine_version']} executed={summary['executed']} "
+            f"not_executable={summary['not_executable']} failed_rows={summary['total_failed']}"
+        ),
+    })
+    schedule_persist_phase2()
+    response = {
+        "status": "ok",
+        "summary": summary,
+        "runs": results,
+        "total_failed": summary["total_failed"],
+    }
+    
+    # Store idempotent response
+    if scoped:
+        await put_idempotent_response(db, scoped, response, ttl_hours=24)
+    
+    return response
 
 @api.get("/controls/runs")
 def control_runs(control_id: Optional[str] = None):
@@ -1215,6 +1909,46 @@ def get_exception(eid: str):
     if not e: raise HTTPException(404)
     tasks = [t for t in STORE["tasks"] if t["exception_id"] == eid]
     return {"exception": e, "tasks": tasks}
+
+
+class ExceptionPatchIn(BaseModel):
+    status: Optional[str] = None
+    note: Optional[str] = None
+    expected_version: Optional[int] = None
+
+
+@api.patch("/exceptions/{eid}")
+def patch_exception(eid: str, body: ExceptionPatchIn, user=Depends(current_user)):
+    e = next((x for x in STORE["exceptions"] if x["id"] == eid), None)
+    if not e:
+        raise HTTPException(404, "Exception not found")
+    ensure_version(e)
+    try:
+        check_expected_version(e, body.expected_version)
+    except ValueError as exc:
+        raise HTTPException(
+            409,
+            detail={
+                "code": "version_conflict",
+                "message": str(exc),
+                "current_version": int(e.get("_version") or 1),
+                "expected_version": body.expected_version,
+            },
+        )
+    if body.status:
+        e["status"] = body.status
+    if body.note is not None:
+        e["resolution_note"] = body.note
+    bump_version(e)
+    STORE["audit_trail"].append({
+        "id": f"AT-{len(STORE['audit_trail'])+1:05d}",
+        "event": "Exception Updated",
+        "actor": user.get("email"),
+        "at": datetime.now(timezone.utc).isoformat(),
+        "details": f"{eid} status={e.get('status')} v={e.get('_version')}",
+    })
+    schedule_persist_phase2()
+    return {"exception": e}
 
 # ---------------- API: Tasks ----------------
 @api.get("/tasks")
@@ -1255,21 +1989,36 @@ class TaskUpdate(BaseModel):
     department_head: Optional[str] = None
     priority: Optional[str] = None
     notes: Optional[str] = None
+    expected_version: Optional[int] = None
 
 @api.patch("/tasks/{tid}")
 def update_task(tid: str, body: TaskUpdate, user=Depends(current_user)):
     t = next((t for t in STORE["tasks"] if t["id"] == tid), None)
     if not t: raise HTTPException(404)
+    current_ver = int(t.get("_version") or 0)
+    if body.expected_version is not None and body.expected_version != current_ver:
+        raise HTTPException(
+            409,
+            detail={
+                "code": "version_conflict",
+                "message": "Task was modified by another request",
+                "current_version": current_ver,
+                "expected_version": body.expected_version,
+            },
+        )
     updates = body.dict(exclude_none=True)
+    updates.pop("expected_version", None)
     for k, v in updates.items():
         if k == "notes": continue
         t[k] = v
     if updates.get("delegate"): t["current_owner"] = updates["delegate"]
     if updates.get("status") == "Closed":
         t["closed_at"] = datetime.now(timezone.utc).isoformat()
+    t["_version"] = current_ver + 1
     STORE["audit_trail"].append({"id": f"AT-{len(STORE['audit_trail'])+1:05d}", "event": "Task Updated",
                                    "task_id": tid, "actor": user["email"], "at": datetime.now(timezone.utc).isoformat(),
                                    "details": json.dumps(updates)})
+    schedule_persist_phase2()
     return {"task": t}
 
 class AssignIn(BaseModel):
@@ -1279,9 +2028,20 @@ class AssignIn(BaseModel):
     note: Optional[str] = None
 
 @api.post("/tasks/{tid}/assign")
-def assign_task(tid: str, body: AssignIn, user=Depends(current_user)):
+async def assign_task(
+    tid: str,
+    body: AssignIn,
+    user=Depends(current_user),
+    idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
+):
+    scoped = f"assign:{tid}:{idempotency_key}" if idempotency_key else None
+    if scoped:
+        cached = await get_idempotent_response(db, scoped)
+        if cached is not None:
+            return cached
     t = next((t for t in STORE["tasks"] if t["id"] == tid), None)
     if not t: raise HTTPException(404)
+    ensure_version(t)
     chain = []
     if body.department_head:
         t["department_head"] = body.department_head; chain.append(f"DH→{body.department_head}")
@@ -1291,20 +2051,38 @@ def assign_task(tid: str, body: AssignIn, user=Depends(current_user)):
         t["delegate"] = body.delegate
         t["current_owner"] = body.delegate
         chain.append(f"DEL→{body.delegate}")
+    bump_version(t)
     STORE["audit_trail"].append({"id": f"AT-{len(STORE['audit_trail'])+1:05d}", "event": "Task Assigned",
                                    "task_id": tid, "actor": user["email"], "at": datetime.now(timezone.utc).isoformat(),
                                    "details": " | ".join(chain) + (f" — {body.note}" if body.note else "")})
-    return {"task": t}
+    schedule_persist_phase2()
+    result = {"task": t}
+    if scoped:
+        await put_idempotent_response(db, scoped, result)
+    return result
 
 class EscalateIn(BaseModel):
     reason: str
     target_level: Optional[str] = "L3"
 
 @api.post("/tasks/{tid}/escalate")
-def escalate_task(tid: str, body: EscalateIn, user=Depends(current_user)):
+async def escalate_task(
+    tid: str,
+    body: EscalateIn,
+    user=Depends(current_user),
+    idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
+):
+    if idempotency_key:
+        scoped = f"escalate:{tid}:{idempotency_key}"
+        cached = await get_idempotent_response(db, scoped)
+        if cached is not None:
+            return cached
     t = next((t for t in STORE["tasks"] if t["id"] == tid), None)
-    if not t: raise HTTPException(404)
+    if not t:
+        raise HTTPException(404)
+    ensure_version(t)
     t["escalation_level"] = body.target_level or "L3"
+    bump_version(t)
     STORE["audit_trail"].append({"id": f"AT-{len(STORE['audit_trail'])+1:05d}", "event": "Task Escalated",
                                    "task_id": tid, "actor": user["email"], "at": datetime.now(timezone.utc).isoformat(),
                                    "details": f"Escalated to {t['escalation_level']}: {body.reason}"})
@@ -1312,58 +2090,280 @@ def escalate_task(tid: str, body: EscalateIn, user=Depends(current_user)):
                                     "task_id": tid, "severity": t["severity"],
                                     "title": f"Escalated {t['party'][:40]} → {t['escalation_level']}",
                                     "recipients": ["Department Head", "CFO"], "created_at": datetime.now(timezone.utc).isoformat(), "read": False})
-    return {"task": t}
+    schedule_persist_phase2()
+    out = {"task": t}
+    if idempotency_key:
+        await put_idempotent_response(db, f"escalate:{tid}:{idempotency_key}", out, ttl_hours=24)
+    return out
 
 class CommentIn(BaseModel):
     body: str
 
 @api.post("/tasks/{tid}/comments")
-def add_comment(tid: str, body: CommentIn, user=Depends(current_user)):
+async def add_comment(
+    tid: str,
+    body: CommentIn,
+    user=Depends(current_user),
+    idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
+):
+    if idempotency_key:
+        cached = await get_idempotent_response(db, f"comment:{tid}:{idempotency_key}")
+        if cached is not None:
+            return cached
     c = {"id": f"CMT-{len(STORE['comments'])+1:05d}", "task_id": tid, "author": user["name"],
-         "author_role": user["role"], "body": body.body, "at": datetime.now(timezone.utc).isoformat()}
+         "author_role": user["role"], "body": body.body, "at": datetime.now(timezone.utc).isoformat(),
+         "_version": 1}
     STORE["comments"].append(c)
     t = next((t for t in STORE["tasks"] if t["id"] == tid), None)
-    if t: t["comments_count"] = t.get("comments_count", 0) + 1
+    if t:
+        t["comments_count"] = t.get("comments_count", 0) + 1
+        ensure_version(t)
+        bump_version(t)
     STORE["audit_trail"].append({"id": f"AT-{len(STORE['audit_trail'])+1:05d}", "event": "Comment Added",
                                    "task_id": tid, "actor": user["email"], "at": c["at"], "details": body.body[:200]})
-    return {"comment": c}
+    schedule_persist_phase2()
+    result = {"comment": c}
+    if idempotency_key:
+        await put_idempotent_response(db, f"comment:{tid}:{idempotency_key}", result)
+    return result
 
 # ---------------- API: Evidence ----------------
 class EvidenceIn(BaseModel):
     name: str
     doc_type: str
     note: Optional[str] = None
+    extract_id: Optional[str] = None
 
 @api.post("/tasks/{tid}/evidence")
-def upload_evidence(tid: str, body: EvidenceIn, user=Depends(current_user)):
+async def upload_evidence(
+    tid: str,
+    body: EvidenceIn,
+    user=Depends(current_user),
+    idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
+):
+    """Metadata-only evidence register (no file bytes). Prefer /evidence/file for vaulted uploads."""
+    scoped = f"evidence:{tid}:{idempotency_key}" if idempotency_key else None
+    if scoped:
+        cached = await get_idempotent_response(db, scoped)
+        if cached is not None:
+            return cached
     t = next((t for t in STORE["tasks"] if t["id"] == tid), None)
     if not t: raise HTTPException(404)
     ev = {"id": f"EVD-{len(STORE['evidence'])+1:05d}", "task_id": tid, "name": body.name,
           "doc_type": body.doc_type, "note": body.note or "", "uploaded_by": user["name"],
           "uploaded_at": datetime.now(timezone.utc).isoformat(),
-          "ai_review": None, "sufficiency_score": None}
+          "ai_review": None, "sufficiency_score": None, "extract_id": None, "structured": None,
+          "vaulted": False, "sha256": None, "object_key": None, "custody_chain": [],
+          "_version": 1}
+    if body.extract_id:
+        link_extract_to_evidence(STORE, evidence=ev, extract_id=body.extract_id)
+    append_custody(ev, new_custody_event(
+        action="metadata_registered",
+        actor=user.get("email") or user.get("name") or "unknown",
+        details=f"{body.doc_type}: {body.name} (no file bytes)",
+    ))
     STORE["evidence"].append(ev)
     t.setdefault("evidence_uploaded", []).append(ev["id"])
     STORE["audit_trail"].append({"id": f"AT-{len(STORE['audit_trail'])+1:05d}", "event": "Evidence Uploaded",
                                    "task_id": tid, "actor": user["email"], "at": ev["uploaded_at"], "details": f"{body.doc_type}: {body.name}"})
+    schedule_persist_phase2()
+    result = {"evidence": ev}
+    if scoped:
+        await put_idempotent_response(db, scoped, result)
+    return result
+
+
+@api.post("/tasks/{tid}/evidence/file")
+async def upload_evidence_file(
+    tid: str,
+    file: UploadFile = File(...),
+    doc_type: str = Form("Other"),
+    note: Optional[str] = Form(None),
+    user=Depends(current_user),
+    idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
+):
+    """Upload evidence file bytes to MinIO/local vault with SHA-256 + CoC."""
+    scoped = f"evidence_file:{tid}:{idempotency_key}" if idempotency_key else None
+    if scoped:
+        cached = await get_idempotent_response(db, scoped)
+        if cached is not None:
+            return cached
+    t = next((t for t in STORE["tasks"] if t["id"] == tid), None)
+    if not t:
+        raise HTTPException(404, "Task not found")
+    raw = await file.read()
+    if not raw:
+        raise HTTPException(400, "Empty file")
+    if len(raw) > 25 * 1024 * 1024:
+        raise HTTPException(413, "File too large (max 25MB)")
+    evid = f"EVD-{len(STORE['evidence'])+1:05d}"
+    filename = file.filename or "upload.bin"
+    content_type = file.content_type or "application/octet-stream"
+    try:
+        stored = put_object(
+            evidence_id=evid,
+            filename=filename,
+            data=raw,
+            content_type=content_type,
+        )
+    except Exception as exc:  # noqa: BLE001
+        logging.exception("Evidence vault put failed")
+        raise HTTPException(503, f"Evidence vault unavailable: {exc}") from exc
+
+    actor = user.get("email") or user.get("name") or "unknown"
+    ev = {
+        "id": evid,
+        "task_id": tid,
+        "name": filename,
+        "doc_type": doc_type,
+        "note": note or "",
+        "uploaded_by": user.get("name"),
+        "uploaded_at": datetime.now(timezone.utc).isoformat(),
+        "ai_review": None,
+        "sufficiency_score": None,
+        "extract_id": None,
+        "structured": None,
+        "vaulted": True,
+        "sha256": stored["sha256"],
+        "size": stored["size"],
+        "content_type": stored["content_type"],
+        "object_key": stored["object_key"],
+        "storage_backend": stored["backend"],
+        "bucket": stored.get("bucket"),
+        "custody_chain": [],
+        "_version": 1,
+    }
+    append_custody(ev, new_custody_event(
+        action="uploaded",
+        actor=actor,
+        details=f"Stored via {stored['backend']} key={stored['object_key']}",
+        sha256=stored["sha256"],
+        ok=True,
+    ))
+    STORE["evidence"].append(ev)
+    t.setdefault("evidence_uploaded", []).append(ev["id"])
+    STORE["audit_trail"].append({
+        "id": f"AT-{len(STORE['audit_trail'])+1:05d}",
+        "event": "Evidence File Uploaded",
+        "task_id": tid,
+        "actor": actor,
+        "at": ev["uploaded_at"],
+        "details": f"{doc_type}: {filename} sha256={stored['sha256'][:16]}…",
+    })
+    schedule_persist_phase2()
+    result = {"evidence": ev}
+    if scoped:
+        await put_idempotent_response(db, scoped, result)
+    return result
+
+
+@api.get("/evidence/vault/status")
+def evidence_vault_status(user=Depends(current_user)):
+    return vault_status()
+
+
+@api.get("/evidence/{evid}")
+def get_evidence(evid: str, user=Depends(current_user)):
+    ev = next((e for e in STORE["evidence"] if e["id"] == evid), None)
+    if not ev:
+        raise HTTPException(404, "Evidence not found")
     return {"evidence": ev}
+
+
+@api.get("/evidence/{evid}/custody")
+def get_evidence_custody(evid: str, user=Depends(current_user)):
+    ev = next((e for e in STORE["evidence"] if e["id"] == evid), None)
+    if not ev:
+        raise HTTPException(404, "Evidence not found")
+    return {
+        "evidence_id": evid,
+        "sha256": ev.get("sha256"),
+        "vaulted": bool(ev.get("vaulted")),
+        "custody_chain": list(ev.get("custody_chain") or []),
+    }
+
+
+@api.get("/evidence/{evid}/download")
+def download_evidence(evid: str, user=Depends(current_user)):
+    ev = next((e for e in STORE["evidence"] if e["id"] == evid), None)
+    if not ev:
+        raise HTTPException(404, "Evidence not found")
+    if not ev.get("vaulted") or not ev.get("object_key"):
+        raise HTTPException(404, "No vaulted file for this evidence record")
+    actor = user.get("email") or user.get("name") or "unknown"
+    try:
+        data = get_and_verify(
+            ev["object_key"],
+            ev.get("sha256") or "",
+            backend=ev.get("storage_backend"),
+            bucket=ev.get("bucket"),
+        )
+    except FileNotFoundError as exc:
+        append_custody(ev, new_custody_event(
+            action="download_failed",
+            actor=actor,
+            details=str(exc),
+            sha256=ev.get("sha256"),
+            ok=False,
+        ))
+        schedule_persist_phase2()
+        raise HTTPException(404, "Evidence object missing from vault") from exc
+    except HashMismatchError as exc:
+        append_custody(ev, new_custody_event(
+            action="hash_mismatch",
+            actor=actor,
+            details=f"expected={exc.expected} actual={exc.actual}",
+            sha256=ev.get("sha256"),
+            ok=False,
+        ))
+        schedule_persist_phase2()
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "hash_mismatch",
+                "message": "Stored file SHA-256 does not match registered digest",
+                "expected": exc.expected,
+                "actual": exc.actual,
+            },
+        ) from exc
+
+    append_custody(ev, new_custody_event(
+        action="downloaded",
+        actor=actor,
+        details="Integrity verified",
+        sha256=ev.get("sha256"),
+        ok=True,
+    ))
+    schedule_persist_phase2()
+    headers = {
+        "Content-Disposition": f'attachment; filename="{ev.get("name") or evid}"',
+        "X-Content-SHA256": ev.get("sha256") or "",
+    }
+    return Response(
+        content=data,
+        media_type=ev.get("content_type") or "application/octet-stream",
+        headers=headers,
+    )
+
 
 @api.post("/evidence/{evid}/ai-review")
 async def ai_review_evidence(evid: str, user=Depends(current_user)):
     ev = next((e for e in STORE["evidence"] if e["id"] == evid), None)
     if not ev: raise HTTPException(404)
     t = next((t for t in STORE["tasks"] if t["id"] == ev["task_id"]), None)
-    # Call Mistral (or deterministic fallback)
     result = await mistral_evidence_review(ev, t)
     ev["ai_review"] = result["narrative"]
     ev["sufficiency_score"] = result["score"]
+    ev["ai_provenance"] = result.get("provenance")
     if t:
         scores = [e["sufficiency_score"] for e in STORE["evidence"] if e["task_id"] == t["id"] and e["sufficiency_score"] is not None]
         t["evidence_sufficiency_score"] = int(sum(scores)/len(scores)) if scores else 0
+    src = (result.get("provenance") or {}).get("source", "unknown")
     STORE["audit_trail"].append({"id": f"AT-{len(STORE['audit_trail'])+1:05d}", "event": "AI Evidence Review",
                                    "task_id": ev["task_id"], "actor": "AI", "at": datetime.now(timezone.utc).isoformat(),
-                                   "details": f"Score {result['score']} — {result['narrative'][:150]}"})
-    return {"evidence": ev}
+                                   "details": f"Score {result['score']} [{src}] — {result['narrative'][:150]}"})
+    schedule_persist_phase2()
+    return {"evidence": ev, "provenance": result.get("provenance")}
 
 # ---------------- API: SLA & Escalation ----------------
 @api.get("/sla/status")
@@ -1382,36 +2382,115 @@ def sla_status():
     }
 
 @api.post("/sla/run-monitor")
-def run_sla_monitor():
-    # Simulate SLA monitor: update consumed % +5 for all open tasks
-    triggered = 0
-    now = datetime.now(timezone.utc).isoformat()
-    for t in STORE["tasks"]:
-        if t["status"] == "Closed": continue
-        new_pct = min(180, t["sla_consumed_pct"] + 5)
-        if new_pct >= 75 and t["sla_consumed_pct"] < 75:
-            STORE["notifications"].append({"id": f"NOT-{len(STORE['notifications'])+1:05d}", "type": "SLA Warning 75%",
-                                            "task_id": t["id"], "severity": t["severity"],
-                                            "title": f"SLA warning 75% — {t['party'][:40]}",
-                                            "recipients": ["Delegate", "Team Lead"], "created_at": now, "read": False})
-            triggered += 1
-        if new_pct >= 100 and t["sla_consumed_pct"] < 100:
-            t["escalation_level"] = "L3"
-            STORE["notifications"].append({"id": f"NOT-{len(STORE['notifications'])+1:05d}", "type": "SLA Breached",
-                                            "task_id": t["id"], "severity": "Critical",
-                                            "title": f"SLA BREACHED — {t['party'][:40]}",
-                                            "recipients": ["Delegate", "Team Lead", "Department Head", "CFO"], "created_at": now, "read": False})
-            triggered += 1
-        t["sla_consumed_pct"] = new_pct
-        # Re-derive escalation level
-        if new_pct >= 150: t["escalation_level"] = "L5"
-        elif new_pct >= 120: t["escalation_level"] = "L4"
-        elif new_pct >= 100: t["escalation_level"] = "L3"
-        elif new_pct >= 90: t["escalation_level"] = "L2"
-        elif new_pct >= 75: t["escalation_level"] = "L1"
-    STORE["audit_trail"].append({"id": f"AT-{len(STORE['audit_trail'])+1:05d}", "event": "SLA Monitor Run",
-                                   "actor": "system", "at": now, "details": f"{triggered} alerts triggered"})
-    return {"triggered": triggered}
+async def run_sla_monitor(user=Depends(current_user)):
+    """Enqueue + process SLA monitor via durable outbox (at-most-once)."""
+    outcome = await _run_outbox_job(
+        JOB_SLA_MONITOR,
+        actor=user.get("email") or "user",
+        payload={"source": "api"},
+    )
+    result = outcome.get("result") or {}
+    return {
+        "triggered": result.get("triggered", 0),
+        "touched": result.get("touched"),
+        "job_id": outcome.get("job_id"),
+        "status": outcome.get("status"),
+        "skipped": bool(result.get("skipped")),
+        "outbox": outcome,
+    }
+
+
+# ---------------- API: Workflow outbox (Gate 5) ----------------
+@api.get("/workflows/outbox/status")
+async def workflows_outbox_status(user=Depends(current_user)):
+    stats = await outbox_stats(db)
+    return {"ok": True, **stats}
+
+
+@api.get("/workflows/outbox/jobs")
+async def workflows_outbox_jobs(
+    status: Optional[str] = None,
+    job_type: Optional[str] = None,
+    limit: int = 50,
+    user=Depends(current_user),
+):
+    items = await list_jobs(db, status=status, job_type=job_type, limit=min(200, max(1, limit)))
+    return {"items": items, "count": len(items)}
+
+
+@api.post("/workflows/outbox/drain")
+async def workflows_outbox_drain(max_jobs: int = 10, user=Depends(current_user)):
+    """Process pending outbox jobs now (ops / tests)."""
+    if not can_write(user):
+        raise HTTPException(403, deny_write_detail())
+    result = await drain_outbox(
+        db,
+        handlers=_OUTBOX_HANDLERS,
+        store=STORE,
+        max_jobs=min(50, max(1, max_jobs)),
+        persist=persist_phase2_to_mongo,
+    )
+    return result
+
+
+class OutboxEnqueueIn(BaseModel):
+    job_type: Literal["sla_monitor", "ptp_monitor"] = "sla_monitor"
+    dedupe_key: str
+    process: bool = True
+
+
+@api.post("/workflows/outbox/enqueue")
+async def workflows_outbox_enqueue(body: OutboxEnqueueIn, user=Depends(current_user)):
+    """Idempotent enqueue by dedupe_key; optionally process immediately."""
+    if not can_write(user):
+        raise HTTPException(403, deny_write_detail())
+    if not body.dedupe_key.strip():
+        raise HTTPException(400, "dedupe_key required")
+    if body.job_type == JOB_PTP_MONITOR:
+        require_feature("domain.ptp")
+        require_phase2_write(user)
+        _seed_p2()
+    if body.process:
+        return await _run_outbox_job(
+            body.job_type,
+            actor=user.get("email") or "user",
+            dedupe_key=body.dedupe_key.strip(),
+            payload={"source": "api_enqueue"},
+        )
+    enq = await enqueue_job(
+        db,
+        job_type=body.job_type,
+        dedupe_key=body.dedupe_key.strip(),
+        payload={"actor": user.get("email") or "user", "source": "api_enqueue"},
+    )
+    return {"ok": True, **enq}
+
+
+class OutboxInjectIn(BaseModel):
+    job_type: Literal["sla_monitor", "ptp_monitor"] = "sla_monitor"
+    inject_fail_after_handler: bool = True
+
+
+@api.post("/workflows/outbox/inject-failure")
+async def workflows_outbox_inject_failure(body: OutboxInjectIn, user=Depends(current_user)):
+    """
+    Failure-injection: run a job that mutates then crashes before complete.
+    Retry/drain must not double-apply (effect ledger).
+    """
+    if not can_write(user):
+        raise HTTPException(403, deny_write_detail())
+    if body.job_type == JOB_PTP_MONITOR:
+        require_feature("domain.ptp")
+        require_phase2_write(user)
+        _seed_p2()
+    outcome = await _run_outbox_job(
+        body.job_type,
+        actor=user.get("email") or "user",
+        payload={"source": "inject_failure"},
+        inject_fail_after_handler=body.inject_fail_after_handler,
+    )
+    return outcome
+
 
 # ---------------- API: Notifications & Audit Trail ----------------
 @api.get("/notifications")
@@ -1431,12 +2510,18 @@ def audit_committee_pack():
     tasks = STORE["tasks"]
     excs = STORE["exceptions"]
     seed_phase2(STORE)
+    seed_phase4(STORE)
     critical = [p for p in parties if p["risk_band"] == "Critical"]
     very_high = [p for p in parties if p["risk_band"] == "Very High"]
     litigation = [p for p in parties if "litigation" in (p.get("ia_remark") or "").lower()]
     fnf = [p for p in parties if "f&f" in (p.get("ia_remark") or "").lower() or "exit" in (p.get("ia_remark") or "").lower()]
     waiver = [p for p in parties if "waiver" in (p.get("ia_remark") or "").lower()]
     promises = STORE.get("promises") or []
+    prov_recs = STORE.get("provision_recommendations") or []
+    proposed_prov = [r for r in prov_recs if r.get("status") == "proposed"]
+    approved_prov = [r for r in prov_recs if r.get("status") == "approved"]
+    forecast = (STORE.get("forecasts") or [None])[0]
+    forecast_scenarios = {s["name"]: s.get("expected_cash") for s in (forecast or {}).get("scenarios") or []}
     return {
         "critical_exposure": sum_by(critical, "net_after_provision"),
         "critical_count": len(critical),
@@ -1458,6 +2543,15 @@ def audit_committee_pack():
         "top_broken_promises": [p for p in promises if p.get("status") == "broken"][:10],
         "top_litigation": sorted(litigation, key=lambda p: -(p.get("net_after_provision", 0) or 0))[:10],
         "top_critical": sorted(critical + very_high, key=lambda p: -(p.get("net_after_provision", 0) or 0))[:10],
+        # Phase 4
+        "provision_recs_proposed": len(proposed_prov),
+        "provision_recs_approved": len(approved_prov),
+        "provision_recs_gap_sum": sum((r.get("gap") or 0) for r in proposed_prov if (r.get("gap") or 0) > 0),
+        "top_provision_recs": sorted(proposed_prov, key=lambda r: -(r.get("gap") or 0))[:10],
+        "forecast": forecast,
+        "forecast_base": forecast_scenarios.get("base"),
+        "forecast_best": forecast_scenarios.get("best"),
+        "forecast_downside": forecast_scenarios.get("downside"),
     }
 
 @api.get("/reports/legal")
@@ -1508,59 +2602,63 @@ def department_perf():
         v["closure_rate"] = round((v["closed"] / max(1, v["total"])) * 100, 1)
     return {"items": list(grouped.values())}
 
-# ---------------- AI (Mistral) ----------------
-MISTRAL_KEY = os.environ.get("MISTRAL_API_KEY", "")
-MISTRAL_URL = "https://api.mistral.ai/v1/chat/completions"
-MISTRAL_MODEL = "mistral-large-latest"
+# ---------------- AI (Mistral + provenance / Loop 17) ----------------
+async def mistral_chat(messages: list, json_mode: bool = False, prompt_id: str = "ai.narrative") -> str:
+    """Legacy helper — prefer complete_chat for provenance."""
+    content, _prov = await complete_chat(messages, prompt_id=prompt_id, json_mode=json_mode)
+    return content
 
-async def mistral_chat(messages: list, json_mode: bool = False) -> str:
-    if not MISTRAL_KEY:
-        return ""
-    payload = {"model": MISTRAL_MODEL, "messages": messages, "temperature": 0.2}
-    if json_mode: payload["response_format"] = {"type": "json_object"}
-    try:
-        async with httpx.AsyncClient(timeout=25.0) as c:
-            r = await c.post(MISTRAL_URL, json=payload, headers={"Authorization": f"Bearer {MISTRAL_KEY}", "Content-Type": "application/json"})
-            if r.status_code >= 400:
-                logging.warning(f"Mistral {r.status_code}: {r.text[:200]}")
-                return ""
-            return r.json()["choices"][0]["message"]["content"]
-    except Exception as e:
-        logging.error(f"Mistral error: {e}")
-        return ""
 
 async def mistral_evidence_review(ev: dict, task: Optional[dict]) -> dict:
     expected_types = ", ".join(task.get("evidence_required", [])) if task else "any audit-relevant document"
-    sys = ("You are an expert audit evidence reviewer. Assess whether the uploaded document is sufficient. "
-           "Respond ONLY in JSON with keys: score (0-100 integer), narrative (1-2 sentences, plain).")
-    usr = f"Required evidence types: {expected_types}\nUploaded document: name='{ev['name']}', type='{ev['doc_type']}', note='{ev.get('note','')}'.\nAssess sufficiency."
-    content = await mistral_chat([{"role": "system", "content": sys}, {"role": "user", "content": usr}], json_mode=True)
+    sys = (
+        "You are an expert audit evidence reviewer. Assess whether the uploaded document is sufficient. "
+        "Respond ONLY in JSON with keys: score (0-100 integer), narrative (1-2 sentences, plain). "
+        "Do not invent financial figures."
+    )
+    usr = (
+        f"Required evidence types: {expected_types}\n"
+        f"Uploaded document: name='{ev['name']}', type='{ev['doc_type']}', note='{ev.get('note','')}'.\n"
+        f"Assess sufficiency."
+    )
+    content, prov = await complete_chat(
+        [{"role": "system", "content": sys}, {"role": "user", "content": usr}],
+        prompt_id="ai.evidence_review",
+        json_mode=True,
+    )
     if content:
         try:
             parsed = json.loads(content)
-            return {"score": int(parsed.get("score", 50)), "narrative": str(parsed.get("narrative", ""))[:400]}
+            return {
+                "score": int(parsed.get("score", 50)),
+                "narrative": str(parsed.get("narrative", ""))[:400],
+                "provenance": prov,
+            }
         except Exception:
             pass
-    # Deterministic fallback
-    score = 60
-    name = ev["name"].lower()
-    dt = ev["doc_type"].lower()
-    if any(k in name + dt for k in ("legal", "notice", "case", "court")): score = 85
-    elif any(k in name + dt for k in ("settlement", "f&f", "approval", "waiver")): score = 80
-    elif any(k in name + dt for k in ("reconciliation", "ledger", "schedule")): score = 78
-    elif any(k in name + dt for k in ("email", "call")): score = 65
-    return {"score": score, "narrative": f"Heuristic match against required types ({expected_types}). Document looks relevant to '{ev['doc_type']}'."}
+    # Explicit heuristic path — never presented as LLM output
+    heur = heuristic_evidence_score(ev, expected_types)
+    return heur
+
+
+@api.get("/ai/prompts")
+def ai_prompts(user=Depends(current_user)):
+    """Prompt/model registry (Gate 8 provenance)."""
+    return {"prompts": list_prompts()}
+
 
 @api.post("/ai/narrative")
-async def ai_narrative(payload: Dict[str, Any]):
+async def ai_narrative(payload: Dict[str, Any], user=Depends(current_user)):
     context = payload.get("context", "CFO Command Center")
     metrics = payload.get("metrics") or {}
     ctx = _build_cfo_insights_context(metrics if metrics else None)
+    prompt_meta = get_prompt("ai.narrative")
 
     sys = (
         "You are the CFO's receivables assurance copilot for a listed mall operator in India. "
         "Using ONLY the factual snapshot provided, produce structured executive insights. "
         "Do NOT invent numbers, entities, or parties — use exact values from the snapshot. "
+        "Never calculate or alter financial totals. "
         "Respond ONLY as JSON with these keys:\n"
         "headline (1 sentence, max 45 words),\n"
         "exposure (object: reuse portfolio fields from snapshot as formatted strings/numbers),\n"
@@ -1574,49 +2672,109 @@ async def ai_narrative(payload: Dict[str, Any]):
         "cfo_attention (1 sentence on what the CFO must act on today)."
     )
     usr = f"Context: {context}\nFactual snapshot:\n{json.dumps(ctx, default=str)[:6000]}"
-    content = await mistral_chat(
+    content, prov = await complete_chat(
         [{"role": "system", "content": sys}, {"role": "user", "content": usr}],
+        prompt_id="ai.narrative",
         json_mode=True,
     )
 
     insights = _build_cfo_insights_fallback(ctx)
+    source = "deterministic"
     if content:
         try:
             parsed = json.loads(content)
             if isinstance(parsed, dict):
                 insights = _normalize_cfo_insights(parsed, ctx)
+                source = prov.get("source") or "mistral"
         except Exception:
             logging.warning("CFO insights JSON parse failed; using deterministic fallback")
+            prov = make_provenance(
+                prompt_id="ai.narrative",
+                source="deterministic",
+                model=prov.get("model"),
+                extra={"llm_error": "json_parse"},
+            )
+            source = "deterministic"
+    else:
+        prov = make_provenance(prompt_id="ai.narrative", source="deterministic", model=None)
+        source = "deterministic"
+
+    if source == "deterministic" and prov.get("source") != "deterministic":
+        prov = make_provenance(prompt_id="ai.narrative", source="deterministic", model=prov.get("model"))
 
     narrative = insights["headline"]
-    return {"narrative": narrative, "insights": insights}
+    insights["provenance"] = prov
+    return {
+        "narrative": narrative,
+        "insights": insights,
+        "provenance": prov,
+        "prompt_version": prompt_meta["version"],
+    }
+
 
 @api.post("/ai/risk-summary")
-async def ai_risk_summary(payload: Dict[str, Any]):
+async def ai_risk_summary(payload: Dict[str, Any], user=Depends(current_user)):
     party = payload.get("party") or {}
-    sys = "You are a risk analyst. Output a 2-sentence risk assessment for the party (focus on ageing, exposure, recovery, provision)."
+    prompt_meta = get_prompt("ai.risk_summary")
+    sys = (
+        "You are a risk analyst. Output a 2-sentence risk assessment for the party "
+        "(focus on ageing, exposure, recovery, provision). "
+        "Use only figures present in the party JSON — do not recalculate money."
+    )
     usr = f"Party: {json.dumps(party)[:1500]}"
-    text = await mistral_chat([{"role": "system", "content": sys}, {"role": "user", "content": usr}])
+    text, prov = await complete_chat(
+        [{"role": "system", "content": sys}, {"role": "user", "content": usr}],
+        prompt_id="ai.risk_summary",
+    )
     if not text:
-        text = f"{party.get('party','Party')} carries net exposure of ₹{(party.get('net_after_provision',0) or 0)/1e5:.2f}L with risk band {party.get('risk_band','High')}. Status: {party.get('ia_remark','follow-up')}. Recommend immediate department-level remediation."
-    return {"summary": text}
+        text = deterministic_risk_summary(party, fmt_inr)
+        prov = make_provenance(prompt_id="ai.risk_summary", source="deterministic", model=None)
+    return {
+        "summary": text,
+        "provenance": prov,
+        "prompt_version": prompt_meta["version"],
+    }
+
 
 @api.post("/ai/cfo-memo")
-async def ai_cfo_memo(payload: Dict[str, Any]):
-    sys = "You are a CFO drafting a formal memo for the audit committee. Output 4-5 short paragraphs covering exposure, risk concentration, control failures, remediation plan, and ask."
+async def ai_cfo_memo(payload: Dict[str, Any], user=Depends(current_user)):
+    prompt_meta = get_prompt("ai.cfo_memo")
+    sys = (
+        "You are a CFO drafting a formal memo for the audit committee. "
+        "Output 4-5 short paragraphs covering exposure, risk concentration, control failures, "
+        "remediation plan, and ask. Use ONLY numbers from the snapshot — never invent figures "
+        "and never compute new financial totals."
+    )
     usr = f"Snapshot: {json.dumps(payload)[:1500]}"
-    text = await mistral_chat([{"role": "system", "content": sys}, {"role": "user", "content": usr}])
+    text, prov = await complete_chat(
+        [{"role": "system", "content": sys}, {"role": "user", "content": usr}],
+        prompt_id="ai.cfo_memo",
+    )
     if not text:
-        text = ("MEMO — RECEIVABLES EXPOSURE & REMEDIATION\n\n"
-                "The Group's receivables portfolio shows a total debtor balance of ₹179.95 Cr with concentration in malls and food-service tenants. "
-                "Exposure aged beyond 360 days stands at ₹46.64 Cr, representing the principal area of audit committee focus.\n\n"
-                "Managed net exposure (Excel Consider portfolio) is ₹39.35 Cr, with ₹19.04 Cr provisioned and ₹20.31 Cr residual after provision.\n\n"
-                "Control testing identified material exceptions in evidence completeness (156 cases missing reasons; 21 missing IA remarks) and provision adequacy. "
-                "These exceptions have been routed to Finance, Legal, Collections and Leasing under defined SLAs.\n\n"
-                "Remediation plan: (1) close legal evidence gaps on litigation cases within 10 days, (2) finalize F&F workings for exited brands within 15 days, "
-                "(3) review provisions for fully-aged buckets, (4) escalate breached items to Department Heads.\n\n"
-                "We seek the Committee's endorsement of the ₹19.04 Cr provisioning stance and authority to write-back ₹2.3 Cr against parties where evidence supports recovery.")
-    return {"memo": text}
+        ctx = _build_cfo_insights_context(payload if isinstance(payload, dict) else None)
+        port = ctx.get("portfolio") or {}
+        wf = ctx.get("workflow") or {}
+        text = (
+            "MEMO — RECEIVABLES EXPOSURE & REMEDIATION\n\n"
+            f"The Group's receivables portfolio shows a total debtor balance of {port.get('total_debtor_ageing', '—')} "
+            f"with concentration across mall entities. Exposure aged beyond 360 days stands at "
+            f"{port.get('exposure_360_plus', '—')}, representing a principal area of audit committee focus.\n\n"
+            f"Managed net exposure (Consider portfolio) is {port.get('net_exposure', '—')}, "
+            f"with {port.get('provision', '—')} provisioned and "
+            f"{port.get('net_after_provision', '—')} residual after provision.\n\n"
+            f"Control testing / exception routing shows {wf.get('open_exceptions', 0)} open exceptions and {wf.get('open_tasks', 0)} open tasks "
+            f"({wf.get('sla_breached', 0)} SLA-breached). Evidence gaps and provision adequacy remain priority remediation themes.\n\n"
+            "Remediation plan: (1) close legal evidence gaps on litigation cases within SLA, (2) finalize F&F workings for exited brands, "
+            "(3) review provisions for fully-aged buckets, (4) escalate breached items to Department Heads.\n\n"
+            f"We seek the Committee's endorsement of the current {port.get('provision', '—')} "
+            "provisioning stance and continued oversight of residual net exposure after provision."
+        )
+        prov = make_provenance(prompt_id="ai.cfo_memo", source="deterministic", model=None)
+    return {
+        "memo": text,
+        "provenance": prov,
+        "prompt_version": prompt_meta["version"],
+    }
 
 
 # ---------------- Agents (tool-using workflows + HITL) ----------------
@@ -1625,6 +2783,8 @@ AGENT_IDS = [
     "evidence", "reason_intelligence",
     "remediation", "prioritisation", "sla_watch", "investigate",
     "nba", "dunning", "ptp_monitor",
+    "dispute_waiver", "exit_fnf", "litigation_mgmt", "lease_sd",
+    "provision", "forecast", "invoice_extract",
     "ac_pack", "portfolio_qa",
 ]
 
@@ -1667,9 +2827,21 @@ def agents_catalog(section: Optional[str] = None):
 
 
 @api.post("/agents/run")
-def agents_run(body: AgentRunIn, user=Depends(current_user)):
+async def agents_run(
+    body: AgentRunIn,
+    user=Depends(current_user),
+    idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
+):
     if body.agent not in AGENT_IDS:
         raise HTTPException(400, f"Unknown agent. Choose from {AGENT_IDS}")
+    
+    # Check idempotency (Loop 22)
+    scoped = scoped_idempotency_key("agents_run", body.agent, user.get("email", "system"), idempotency_key) if idempotency_key else None
+    if scoped:
+        cached = await get_idempotent_response(db, scoped)
+        if cached is not None:
+            return cached
+    
     run = execute_agent_run(
         STORE,
         agent=body.agent,
@@ -1679,16 +2851,23 @@ def agents_run(body: AgentRunIn, user=Depends(current_user)):
         fmt_inr=fmt_inr,
         entity_names=ENTITY_NAMES,
     )
-    return {"run": run}
+    schedule_persist_phase2()
+    response = {"run": run}
+    
+    # Store idempotent response
+    if scoped:
+        await put_idempotent_response(db, scoped, response, ttl_hours=24)
+    
+    return response
 
 
 @api.get("/agents/runs")
-def agents_list_runs(limit: int = 50, agent: Optional[str] = None):
+def agents_list_runs(limit: int = 50, agent: Optional[str] = None, user=Depends(current_user)):
     return {"items": list_runs(STORE, limit=limit, agent=agent), "total": len(STORE.get("agent_runs") or [])}
 
 
 @api.get("/agents/runs/{run_id}")
-def agents_get_run(run_id: str):
+def agents_get_run(run_id: str, user=Depends(current_user)):
     run = get_run(STORE, run_id)
     if not run:
         raise HTTPException(404, "Run not found")
@@ -1696,25 +2875,53 @@ def agents_get_run(run_id: str):
 
 
 @api.get("/agents/approvals")
-def agents_approvals():
+def agents_approvals(user=Depends(current_user)):
     return {"items": pending_approvals(STORE)}
 
 
 @api.post("/agents/runs/{run_id}/approve")
-def agents_approve(run_id: str, body: AgentApproveIn, user=Depends(current_user)):
+async def agents_approve(
+    run_id: str,
+    body: AgentApproveIn,
+    user=Depends(current_user),
+    idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
+):
+    scoped = f"agent_approve:{run_id}:{idempotency_key}" if idempotency_key else None
+    if scoped:
+        cached = await get_idempotent_response(db, scoped)
+        if cached is not None:
+            return cached
     try:
-        return approve_actions(
+        result = approve_actions(
             STORE, run_id, body.action_ids, user,
             fmt_inr=fmt_inr, entity_names=ENTITY_NAMES,
         )
+        schedule_persist_phase2()
+        if scoped:
+            await put_idempotent_response(db, scoped, result)
+        return result
     except ValueError as e:
         raise HTTPException(404, str(e))
 
 
 @api.post("/agents/runs/{run_id}/reject")
-def agents_reject(run_id: str, body: AgentRejectIn, user=Depends(current_user)):
+async def agents_reject(
+    run_id: str,
+    body: AgentRejectIn,
+    user=Depends(current_user),
+    idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
+):
+    scoped = f"agent_reject:{run_id}:{idempotency_key}" if idempotency_key else None
+    if scoped:
+        cached = await get_idempotent_response(db, scoped)
+        if cached is not None:
+            return cached
     try:
-        return reject_actions(STORE, run_id, body.action_ids, user, reason=body.reason or "")
+        result = reject_actions(STORE, run_id, body.action_ids, user, reason=body.reason or "")
+        schedule_persist_phase2()
+        if scoped:
+            await put_idempotent_response(db, scoped, result)
+        return result
     except ValueError as e:
         raise HTTPException(404, str(e))
 
@@ -1723,6 +2930,7 @@ def agents_reject(run_id: str, body: AgentRejectIn, user=Depends(current_user)):
 class DqResolveIn(BaseModel):
     status: Literal["resolved", "waived"] = "resolved"
     note: Optional[str] = ""
+    expected_version: Optional[int] = None
 
 
 @api.post("/dq/audit")
@@ -1746,10 +2954,37 @@ def dq_exceptions(severity: Optional[str] = None, status: str = "open", limit: i
 
 
 @api.patch("/dq/exceptions/{eid}")
-def dq_resolve(eid: str, body: DqResolveIn, user=Depends(current_user)):
-    e = resolve_exception(STORE, eid, body.status, body.note or "")
+async def dq_resolve(
+    eid: str,
+    body: DqResolveIn,
+    user=Depends(current_user),
+    idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
+):
+    scoped = f"dq_resolve:{eid}:{idempotency_key}" if idempotency_key else None
+    if scoped:
+        cached = await get_idempotent_response(db, scoped)
+        if cached is not None:
+            return cached
+    try:
+        e = resolve_exception(
+            STORE,
+            eid,
+            body.status,
+            body.note or "",
+            expected_version=body.expected_version,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            409,
+            detail={
+                "code": "version_conflict",
+                "message": str(exc),
+                "expected_version": body.expected_version,
+            },
+        ) from exc
     if not e:
         raise HTTPException(404, "Exception not found")
+    out = {"exception": e, "gate": STORE.get("dq_gate")}
     STORE["audit_trail"].insert(0, {
         "id": f"AT-{uuid.uuid4().hex[:8].upper()}",
         "at": datetime.now(timezone.utc).isoformat(),
@@ -1759,8 +2994,9 @@ def dq_resolve(eid: str, body: DqResolveIn, user=Depends(current_user)):
         "entity_id": eid,
         "details": body.note or "",
     })
-    return {"exception": e, "gate": STORE.get("dq_gate")}
-
+    if scoped:
+        await put_idempotent_response(db, scoped, out)
+    return out
 
 @api.get("/finance/exposure/party/{pid}")
 def finance_party_exposure(pid: str):
@@ -1776,23 +3012,36 @@ def finance_entity_exposure(entity: str):
 
 
 @api.post("/collections/queues/build")
-def collections_queue_build(
+async def collections_queue_build(
     horizon: str = "daily",
     top_n: int = 15,
     user=Depends(current_user),
+    idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
 ):
+    scoped = scoped_idempotency_key("cq_build", horizon, str(top_n), user.get("email", ""), idempotency_key) if idempotency_key else None
+    if scoped:
+        cached = await get_idempotent_response(db, scoped)
+        if cached is not None:
+            return cached
+    scoped_parties = filter_by_entity(STORE["parties"], user, party_entity_code)
+    scoped_tasks = filter_by_entity(STORE["tasks"], user, party_entity_code)
     queue = build_collection_queue(
-        STORE["parties"], STORE["tasks"], top_n=top_n, horizon=horizon, store=STORE
+        scoped_parties, scoped_tasks, top_n=top_n, horizon=horizon, store=STORE
     )
     snap = {
         "id": f"CQ-{horizon[:1].upper()}-{len(STORE.get('collection_queues') or []) + 1:04d}",
         "as_of": datetime.now(timezone.utc).isoformat(),
         "built_by": user.get("email"),
+        "entity_scope": sorted(allowed_entities(user)) if allowed_entities(user) is not None else None,
+        "_version": 1,
         **queue,
     }
     STORE.setdefault("collection_queues", []).insert(0, snap)
     STORE["collection_queues"] = STORE["collection_queues"][:20]
-    return {"queue": snap}
+    out = {"queue": snap}
+    if scoped:
+        await put_idempotent_response(db, scoped, out)
+    return out
 
 
 @api.get("/collections/queues/latest")
@@ -1840,10 +3089,14 @@ def _classify_one_party(p: Dict[str, Any]) -> Dict[str, Any]:
         "proposed_reason": result["proposed_reason"],
         "confidence": result["confidence"],
         "matched_keywords": result.get("matched_keywords") or [],
+        "method": result.get("method") or "keyword_rules",
+        "rule_pack_version": result.get("rule_pack_version"),
+        "prompt_id": result.get("prompt_id") or "rules.reason_classify",
         "status": status if status in ("proposed", "needs_review") else "needs_review",
         "created_at": datetime.now(timezone.utc).isoformat(),
         "reviewed_at": None,
         "reviewed_by": None,
+        "_version": 1,
     }
     return rec
 
@@ -1908,7 +3161,17 @@ def reasons_list(status: Optional[str] = "needs_review", limit: int = 100):
 
 
 @api.post("/reasons/{rid}/accept")
-def reasons_accept(rid: str, body: ReasonDecisionIn, user=Depends(current_user)):
+async def reasons_accept(
+    rid: str,
+    body: ReasonDecisionIn,
+    user=Depends(current_user),
+    idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
+):
+    scoped = f"reason_accept:{rid}:{idempotency_key}" if idempotency_key else None
+    if scoped:
+        cached = await get_idempotent_response(db, scoped)
+        if cached is not None:
+            return cached
     _ensure_reasons()
     rec = next((r for r in STORE["reason_classifications"] if r["id"] == rid), None)
     if not rec:
@@ -1924,6 +3187,8 @@ def reasons_accept(rid: str, body: ReasonDecisionIn, user=Depends(current_user))
     rec["reviewed_at"] = datetime.now(timezone.utc).isoformat()
     rec["reviewed_by"] = user.get("email")
     rec["review_note"] = body.note or ""
+    ensure_version(rec)
+    bump_version(rec)
 
     if body.apply_to_party:
         p = next((x for x in STORE["parties"] if x["id"] == rec.get("party_id")), None)
@@ -1931,6 +3196,8 @@ def reasons_accept(rid: str, body: ReasonDecisionIn, user=Depends(current_user))
             # Persist accepted structured reason onto party register
             p["reason"] = reason_text
             p["reason_code"] = code
+            ensure_version(p)
+            bump_version(p)
 
     STORE["audit_trail"].insert(0, {
         "id": f"AT-{uuid.uuid4().hex[:8].upper()}",
@@ -1941,11 +3208,24 @@ def reasons_accept(rid: str, body: ReasonDecisionIn, user=Depends(current_user))
         "entity_id": rid,
         "details": f"{rec.get('party')}: {code}",
     })
-    return {"classification": rec}
+    out = {"classification": rec}
+    if scoped:
+        await put_idempotent_response(db, scoped, out)
+    return out
 
 
 @api.post("/reasons/{rid}/reject")
-def reasons_reject(rid: str, body: ReasonDecisionIn, user=Depends(current_user)):
+async def reasons_reject(
+    rid: str,
+    body: ReasonDecisionIn,
+    user=Depends(current_user),
+    idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
+):
+    scoped = f"reason_reject:{rid}:{idempotency_key}" if idempotency_key else None
+    if scoped:
+        cached = await get_idempotent_response(db, scoped)
+        if cached is not None:
+            return cached
     _ensure_reasons()
     rec = next((r for r in STORE["reason_classifications"] if r["id"] == rid), None)
     if not rec:
@@ -1956,6 +3236,8 @@ def reasons_reject(rid: str, body: ReasonDecisionIn, user=Depends(current_user))
     rec["reviewed_at"] = datetime.now(timezone.utc).isoformat()
     rec["reviewed_by"] = user.get("email")
     rec["review_note"] = body.note or "Rejected from review queue"
+    ensure_version(rec)
+    bump_version(rec)
     STORE["audit_trail"].insert(0, {
         "id": f"AT-{uuid.uuid4().hex[:8].upper()}",
         "at": datetime.now(timezone.utc).isoformat(),
@@ -1965,7 +3247,10 @@ def reasons_reject(rid: str, body: ReasonDecisionIn, user=Depends(current_user))
         "entity_id": rid,
         "details": body.note or "",
     })
-    return {"classification": rec}
+    out = {"classification": rec}
+    if scoped:
+        await put_idempotent_response(db, scoped, out)
+    return out
 
 
 # ---------------- Phase 2 — NBA / PTP / Comms ----------------
@@ -1982,6 +3267,7 @@ class PromiseIn(BaseModel):
 class PromisePatchIn(BaseModel):
     status: Literal["open", "fulfilled", "broken", "cancelled", "kept"]
     note: Optional[str] = ""
+    expected_version: Optional[int] = None
 
 
 class PromiseFulfilIn(BaseModel):
@@ -2040,8 +3326,16 @@ def _touch_phase2():
 
 @api.get("/config/feature-flags")
 def feature_flags():
-    return {"flags": get_feature_flags()}
+    flags = get_feature_flags()
+    flags.update(get_phase3_flags())
+    flags.update(get_phase4_flags())
+    flags.update(get_abac_flags())
+    return {"flags": flags, "email": email_config_status()}
 
+
+@api.get("/config/email")
+def email_config(user=Depends(current_user)):
+    return email_config_status()
 
 @api.get("/nba/golden-check")
 def nba_golden_check(user=Depends(current_user)):
@@ -2183,6 +3477,23 @@ def promises_patch(pid: str, body: PromisePatchIn, user=Depends(current_user)):
         raise HTTPException(404, "Promise not found")
     if rec.get("status") in ("fulfilled", "kept", "cancelled"):
         raise HTTPException(409, "Already terminal status")
+    
+    # Optimistic lock check (Loop 22)
+    ensure_version(rec)
+    try:
+        check_expected_version(rec, body.expected_version)
+    except ValueError as e:
+        current_ver = int(rec.get("_version") or 1)
+        raise HTTPException(
+            409,
+            detail={
+                "code": "version_conflict",
+                "message": "Promise was modified by another request",
+                "current_version": current_ver,
+                "expected_version": body.expected_version,
+            },
+        ) from e
+    
     status = "fulfilled" if body.status == "kept" else body.status
     rec["status"] = status
     rec["updated_at"] = datetime.now(timezone.utc).isoformat()
@@ -2193,6 +3504,9 @@ def promises_patch(pid: str, body: PromisePatchIn, user=Depends(current_user)):
         rec["broken_at"] = datetime.now(timezone.utc).isoformat()
     if status == "fulfilled":
         rec["fulfilled_at"] = datetime.now(timezone.utc).isoformat()
+    
+    bump_version(rec)
+    
     STORE["audit_trail"].insert(0, {
         "id": f"AT-{uuid.uuid4().hex[:8].upper()}",
         "at": datetime.now(timezone.utc).isoformat(),
@@ -2242,34 +3556,36 @@ def promises_fulfil(pid: str, body: PromiseFulfilIn, user=Depends(current_user))
     return {"promise": rec}
 
 
-def _run_ptp_monitor(user: dict):
+async def _run_ptp_monitor(user: dict):
     require_feature("domain.ptp")
     require_phase2_write(user)
     _seed_p2()
-    result = monitor_promises(STORE)
-    STORE["audit_trail"].insert(0, {
-        "id": f"AT-{uuid.uuid4().hex[:8].upper()}",
-        "at": datetime.now(timezone.utc).isoformat(),
-        "actor": user.get("email"),
-        "action": "ptp_monitor",
-        "entity_type": "promise",
-        "entity_id": "batch",
-        "details": f"newly_broken={result['newly_broken']}",
-        "event": "PTP Monitor",
-    })
-    _touch_phase2()
-    return result
+    outcome = await _run_outbox_job(
+        JOB_PTP_MONITOR,
+        actor=user.get("email") or "user",
+        payload={"source": "api"},
+    )
+    result = outcome.get("result") or {}
+    return {
+        "scanned": result.get("scanned", 0),
+        "newly_broken": result.get("newly_broken", 0),
+        "items": result.get("items") or [],
+        "job_id": outcome.get("job_id"),
+        "status": outcome.get("status"),
+        "skipped": bool(result.get("skipped")),
+        "outbox": outcome,
+    }
 
 
 @api.post("/promises/monitor")
-def promises_monitor(user=Depends(current_user)):
-    return _run_ptp_monitor(user)
+async def promises_monitor(user=Depends(current_user)):
+    return await _run_ptp_monitor(user)
 
 
 @api.post("/promises/monitor/run")
-def promises_monitor_run(user=Depends(current_user)):
+async def promises_monitor_run(user=Depends(current_user)):
     """Spec alias for /promises/monitor."""
-    return _run_ptp_monitor(user)
+    return await _run_ptp_monitor(user)
 
 
 @api.get("/promises/extract/{task_id}")
@@ -2476,9 +3792,36 @@ def comms_deliver(cid: str, user=Depends(current_user)):
         "read": False,
         "body": rec.get("body"),
     })
-    if channel == "email" and not feature_enabled("integrations.email_send"):
-        rec["status"] = "queued_email"
-        rec["email_queue_note"] = "SMTP/Graph not configured — held as queued_email (in-app copy delivered)"
+    if channel == "email":
+        if not feature_enabled("integrations.email_send"):
+            rec["status"] = "queued_email"
+            rec["email_queue_note"] = "integrations.email_send=false — held as queued_email (in-app copy delivered)"
+            rec["email_transport"] = email_config_status()
+        else:
+            # Prefer party contact; fall back to actor for demo auditability (never pretend sent)
+            to_addr = (rec.get("to_email") or "").strip()
+            if not to_addr:
+                party = next((p for p in STORE["parties"] if p.get("id") == rec.get("party_id")), None)
+                to_addr = (party or {}).get("email") or ""
+            if not to_addr or "@" not in to_addr:
+                rec["status"] = "queued_email"
+                rec["email_queue_note"] = "No recipient email on party/draft — held as queued_email"
+                rec["email_transport"] = email_config_status()
+            elif not smtp_configured():
+                rec["status"] = "queued_email"
+                rec["email_queue_note"] = "email_send flag on but SMTP_HOST not set — held as queued_email"
+                rec["email_transport"] = email_config_status()
+            else:
+                ok, detail = send_email(to_addr, rec.get("subject") or "", rec.get("body") or "")
+                if ok:
+                    rec["status"] = "delivered"
+                    rec["email_sent"] = True
+                    rec["email_detail"] = detail
+                    rec["email_to"] = to_addr
+                else:
+                    rec["status"] = "queued_email"
+                    rec["email_queue_note"] = f"SMTP send failed — queued: {detail}"
+                    rec["email_transport"] = email_config_status()
     else:
         rec["status"] = "delivered"
     rec["delivered_at"] = datetime.now(timezone.utc).isoformat()
@@ -2674,7 +4017,16 @@ def ingestion_get_session(session_id: str, user=Depends(current_user)):
         "session_id": session_id,
         "status": session["status"],
         "created_at": session["created_at"],
-        "files": {k: {"filename": v["filename"], "row_count": v["parsed"]["row_count"], "uploaded_at": v["uploaded_at"]} for k, v in session["files"].items()},
+        "files": {
+            k: {
+                "filename": v["filename"],
+                "row_count": v["parsed"]["row_count"],
+                "uploaded_at": v["uploaded_at"],
+                "sha256": v.get("sha256"),
+                "size": v.get("size"),
+            }
+            for k, v in session["files"].items()
+        },
         "validation": session.get("validation"),
         "committed_at": session.get("committed_at"),
     }
@@ -2688,6 +4040,26 @@ async def ingestion_upload(session_id: str, file_type: str = Form(...), file: Up
     content = await file.read()
     if not content:
         raise HTTPException(400, "Empty file")
+    digest = hashlib.sha256(content).hexdigest()
+    dups = await find_duplicate_hashes(db, [digest])
+    if dups:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "duplicate_file_hash",
+                "message": "This file SHA-256 was already committed in a prior ingestion",
+                "sha256": digest,
+                "duplicates": [
+                    {
+                        "sha256": d.get("sha256"),
+                        "filename": d.get("filename"),
+                        "prior_session_id": d.get("session_id"),
+                        "committed_at": d.get("committed_at"),
+                    }
+                    for d in dups
+                ],
+            },
+        )
     try:
         meta = save_upload(session_id, file_type, file.filename or f"{file_type}.xlsx", content)
     except Exception as e:
@@ -2698,6 +4070,8 @@ async def ingestion_upload(session_id: str, file_type: str = Form(...), file: Up
         "filename": meta["filename"],
         "row_count": meta["parsed"]["row_count"],
         "mapping_coverage_pct": meta["parsed"]["mapping"]["coverage_pct"],
+        "sha256": meta.get("sha256"),
+        "size": meta.get("size"),
     }
 
 @api.get("/ingestion/mapping/{session_id}")
@@ -2723,10 +4097,53 @@ async def ingestion_commit(
     session = INGESTION_SESSIONS.get(session_id)
     if not session:
         raise HTTPException(404, "Session not found")
+    if session.get("status") == "committed":
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "already_committed",
+                "message": f"Session {session_id} was already committed",
+                "committed_at": session.get("committed_at"),
+            },
+        )
     try:
         raw_parties = parties_for_commit(session_id)
     except ValueError as e:
         raise HTTPException(400, str(e))
+
+    hashes = session_file_hashes(session)
+    if not hashes:
+        raise HTTPException(
+            400,
+            detail={
+                "code": "missing_file_hash",
+                "message": "Uploaded files lack SHA-256 digests — re-upload files before commit",
+            },
+        )
+
+    dups = await find_duplicate_hashes(db, [h["sha256"] for h in hashes])
+    if dups and not force:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "duplicate_file_hash",
+                "message": (
+                    "One or more files were already committed in a prior ingestion. "
+                    "Refuse to duplicate party load. Controllers may pass force=true "
+                    "only with documented override."
+                ),
+                "duplicates": [
+                    {
+                        "sha256": d.get("sha256"),
+                        "filename": d.get("filename"),
+                        "file_type": d.get("file_type"),
+                        "prior_session_id": d.get("session_id"),
+                        "committed_at": d.get("committed_at"),
+                    }
+                    for d in dups
+                ],
+            },
+        )
 
     parties = build_parties_from_raw(raw_parties)
 
@@ -2748,39 +4165,81 @@ async def ingestion_commit(
             },
         )
 
-    rebuild_derived_state(parties)
-    applied = apply_audit_to_store(STORE, source="ingestion")
-
-    # Update local seed backup before MongoDB mutates dicts with _id
-    seed_path = ROOT_DIR / "parties_seed.json"
-    backup = [{k: v for k, v in p.items() if k not in ("id", "risk_score", "risk_band", "status", "_id")} for p in parties]
-    seed_path.write_text(json.dumps(backup, indent=2))
-
-    # Persist to MongoDB
     now = datetime.now(timezone.utc).isoformat()
-    run_doc = {
-        "session_id": session_id,
-        "committed_at": now,
-        "committed_by": user.get("email"),
-        "party_count": len(parties),
-        "source_file": session.get("party_source"),
-        "files": list(session["files"].keys()),
-        "validation_score": session.get("validation", {}).get("overall_score"),
-        "dq_gate": applied.get("summary"),
-        "force_override": bool(force),
-    }
-    await db.ingestion_runs.insert_one(run_doc)
-    await db.parties.delete_many({})
-    if parties:
-        await db.parties.insert_many([dict(p) for p in parties])
-    if "main" in session["files"]:
-        await db.entity_summaries.delete_many({})
-        main_rows = session["files"]["main"]["parsed"]["records"]
-        if main_rows:
-            await db.entity_summaries.insert_many([dict(r) for r in main_rows])
+    snap = snapshot_operational_store(STORE)
+    applied = None
+    try:
+        rebuild_derived_state(parties)
+        applied = apply_audit_to_store(STORE, source="ingestion")
+
+        # Update local seed backup before MongoDB mutates dicts with _id
+        seed_path = ROOT_DIR / "parties_seed.json"
+        backup = [
+            {k: v for k, v in p.items() if k not in ("id", "risk_score", "risk_band", "status", "_id")}
+            for p in parties
+        ]
+        seed_path.write_text(json.dumps(backup, indent=2))
+
+        run_doc = {
+            "session_id": session_id,
+            "committed_at": now,
+            "committed_by": user.get("email"),
+            "party_count": len(parties),
+            "source_file": session.get("party_source"),
+            "files": list(session["files"].keys()),
+            "file_hashes": hashes,
+            "validation_score": (session.get("validation") or {}).get("overall_score"),
+            "dq_gate": applied.get("summary"),
+            "force_override": bool(force),
+            "duplicate_override": bool(force and dups),
+        }
+        await persist_commit_mongo(
+            db,
+            store=STORE,
+            parties=parties,
+            session=session,
+            session_id=session_id,
+            run_doc=run_doc,
+            hashes=hashes,
+            committed_by=user.get("email"),
+            parties_for_mongo_fn=parties_for_mongo,
+            replace_core_state_fn=replace_core_state,
+            parties_before=list(snap.get("parties") or []),
+            operational_before=snap,
+        )
+
+        # Loop 20: capture live-period snapshot on successful commit (unlocks AGE-008 / PROV-007)
+        snap_doc = build_snapshot_doc(
+            LIVE_PERIOD,
+            parties,
+            tasks=STORE.get("tasks") or [],
+            exceptions=STORE.get("exceptions") or [],
+            source=f"ingestion:{session_id}",
+        )
+        await replace_period_snapshot(db, snap_doc)
+        STORE.setdefault("period_snapshots", {})[LIVE_PERIOD] = snap_doc
+        # Also refresh prior demo periods only if missing (keep seeds)
+        STORE["reporting_pack"] = {
+            "party_count": len(parties),
+            "source": session.get("party_source"),
+            "session_id": session_id,
+            "committed_at": now,
+            "file_hashes": [h.get("sha256") for h in hashes],
+        }
+    except Exception:
+        logging.exception("Ingestion commit failed — rolling back in-memory STORE")
+        restore_operational_store(STORE, snap)
+        raise HTTPException(
+            status_code=500,
+            detail={
+                "code": "commit_failed",
+                "message": "Ingestion commit failed; application state was rolled back",
+            },
+        )
 
     session["status"] = "committed"
     session["committed_at"] = now
+    session["file_hashes"] = hashes
     STORE["audit_trail"].append({
         "id": f"AT-{len(STORE['audit_trail'])+1:05d}",
         "event": "Excel Ingestion Commit" + (" (force override)" if force else ""),
@@ -2789,7 +4248,8 @@ async def ingestion_commit(
         "at": now,
         "details": (
             f"Ingested {len(parties)} parties from {session.get('party_source')} ({session_id}); "
-            f"DQ gate {applied.get('summary', {}).get('gate_status')}"
+            f"DQ gate {applied.get('summary', {}).get('gate_status')}; "
+            f"files={','.join(h['sha256'][:12] for h in hashes)}"
         ),
     })
 
@@ -2801,8 +4261,104 @@ async def ingestion_commit(
         "tasks": len(STORE["tasks"]),
         "dq_gate": applied.get("gate") or applied.get("summary"),
         "force_override": bool(force),
+        "file_hashes": hashes,
         "message": f"Successfully loaded {len(parties)} parties into database and rebuilt application state.",
     }
+
+
+@api.post("/ingestion/runs/{session_id}/reverse")
+async def ingestion_reverse(
+    session_id: str,
+    confirm: bool = False,
+    user=Depends(current_user),
+    idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
+):
+    """
+    Reverse an ingestion run — restore state to pre-commit.
+    Requires confirm=true query param for safety.
+    """
+    if not confirm:
+        raise HTTPException(
+            400,
+            detail={
+                "code": "confirm_required",
+                "message": "Reversing ingestion is destructive. Pass confirm=true to proceed.",
+            },
+        )
+
+    if idempotency_key:
+        scoped = f"ingest_reverse:{session_id}:{idempotency_key}"
+        cached = await get_idempotent_response(db, scoped)
+        if cached is not None:
+            return cached
+
+    result = await reverse_ingestion_run(
+        db,
+        session_id=session_id,
+        store=STORE,
+        actor=user.get("email"),
+        rebuild_fn=rebuild_derived_state,
+        parties_for_mongo_fn=parties_for_mongo,
+        replace_core_state_fn=replace_core_state,
+    )
+
+    if not result.get("ok"):
+        raise HTTPException(
+            404 if result.get("error") == "run_not_found" else 400,
+            detail=result,
+        )
+
+    schedule_persist_phase2()
+    if idempotency_key:
+        await put_idempotent_response(db, f"ingest_reverse:{session_id}:{idempotency_key}", result, ttl_hours=24)
+    return result
+
+
+@api.post("/ingestion/runs/{session_id}/replay")
+async def ingestion_replay(
+    session_id: str,
+    confirm: bool = False,
+    user=Depends(current_user),
+    idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
+):
+    """Full replay — restore committed parties_after snapshot into STORE + Mongo."""
+    if not confirm:
+        raise HTTPException(
+            400,
+            detail={
+                "code": "confirm_required",
+                "message": "Replay overwrites live parties. Pass confirm=true to proceed.",
+            },
+        )
+
+    if idempotency_key:
+        scoped = f"ingest_replay:{session_id}:{idempotency_key}"
+        cached = await get_idempotent_response(db, scoped)
+        if cached is not None:
+            return cached
+
+    result = await replay_ingestion_run(
+        db,
+        session_id=session_id,
+        store=STORE,
+        actor=user.get("email"),
+        rebuild_fn=rebuild_derived_state,
+        parties_for_mongo_fn=parties_for_mongo,
+        replace_core_state_fn=replace_core_state,
+    )
+
+    if not result.get("ok"):
+        error = result.get("error")
+        if error == "run_not_found":
+            raise HTTPException(404, detail=result)
+        if error == "replay_not_available":
+            raise HTTPException(501, detail=result)
+        raise HTTPException(400, detail=result)
+
+    schedule_persist_phase2()
+    if idempotency_key:
+        await put_idempotent_response(db, f"ingest_replay:{session_id}:{idempotency_key}", result, ttl_hours=24)
+    return result
 
 # ---------------- Hierarchy / Config ----------------
 @api.get("/config/hierarchy")
@@ -2835,14 +4391,55 @@ def risk_rules():
 
 # ---------------- Health ----------------
 @api.get("/")
-def root(): return {"app": "One Touch Audit - Receivables Assurance", "status": "live", "parties": len(STORE["parties"]),
-                    "exceptions": len(STORE["exceptions"]), "tasks": len(STORE["tasks"])}
+def root():
+    return {
+        "app": "One Touch Audit - Receivables Assurance",
+        "status": "live",
+        "parties": len(STORE["parties"]),
+        "exceptions": len(STORE["exceptions"]),
+        "tasks": len(STORE["tasks"]),
+        "store_authority": store_authority_mode(),
+    }
 
+
+@api.get("/observability")
+def api_observability(user=Depends(current_user)):
+    """Auth'd status of metrics/tracing (scrapable /metrics is unauthenticated at app root)."""
+    return {"ok": True, **observability_status(), "trace": current_trace_context()}
+
+api.include_router(
+    build_phase3_router(
+        get_store=lambda: STORE,
+        current_user=current_user,
+        persist=schedule_persist_phase2,
+        fmt_inr=fmt_inr,
+    )
+)
+api.include_router(
+    build_phase4_router(
+        get_store=lambda: STORE,
+        current_user=current_user,
+        persist=schedule_persist_phase2,
+    )
+)
 app.include_router(api)
+
+
+@app.get("/metrics-ready")
+def metrics_ready():
+    """Liveness hint for scrapers (Prometheus text lives at /metrics)."""
+    return {"ok": True, **observability_status(), "trace": current_trace_context()}
+
+
+# Observability before auth middleware so /metrics stays outside /api JWT gate
+setup_observability(app)
+
+# Auth gate outermost after CORS so OPTIONS preflight stays public; all other /api/* need JWT
+app.add_middleware(RequireApiAuthMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_credentials=True,
-    allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','),
+    allow_origins=_cors_origins(),
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -2850,22 +4447,45 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(level
 
 @app.on_event("startup")
 async def startup():
-    global _ptp_scheduler_started
+    global _outbox_worker_started, _main_loop
+    _main_loop = asyncio.get_running_loop()
+    try:
+        await load_core_from_mongo()
+    except Exception:
+        logging.exception("Core Mongo SoT load failed — continuing with process seed")
     try:
         await load_phase2_from_mongo()
     except Exception:
         logging.exception("Phase2 Mongo load failed — using seed templates")
         seed_phase2(STORE)
-    if not _ptp_scheduler_started:
-        _ptp_scheduler_started = True
-        asyncio.create_task(ptp_monitor_scheduler_loop())
+    try:
+        snaps = await ensure_seed_period_snapshots(db, STORE.get("parties") or [])
+        STORE["period_snapshots"] = snaps
+        logging.info(
+            "Period snapshots loaded: %s",
+            sorted(snaps.keys()),
+        )
+    except Exception:
+        logging.exception("Period snapshot seed/load failed")
+        try:
+            STORE["period_snapshots"] = await load_period_snapshots(db)
+        except Exception:
+            STORE["period_snapshots"] = {}
+    try:
+        ensure_bucket()
+        logging.info("Evidence vault ready: %s", vault_status())
+    except Exception:
+        logging.exception("Evidence vault init failed — uploads may 503 until MinIO/local is available")
+    if not _outbox_worker_started:
+        _outbox_worker_started = True
+        asyncio.create_task(outbox_worker_loop())
 
 
 @app.on_event("shutdown")
 async def shutdown():
     try:
-        await persist_phase2_to_mongo()
+        await persist_all_including_parties()
     except Exception:
-        logging.exception("Phase2 Mongo persist on shutdown failed")
+        logging.exception("Mongo persist on shutdown failed")
     client.close()
 

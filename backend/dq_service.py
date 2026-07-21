@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from financial_services import BUCKETS, _f
+from optimistic_lock import bump_version, check_expected_version, ensure_version
 
 GENERIC_REASON_MARKERS = ("under follow-up", "follow up", "follow-up", "wip", "in process", "na", "n/a")
 
@@ -46,6 +47,7 @@ def audit_parties(parties: List[Dict[str, Any]], source: str = "store") -> Dict[
                 "metrics": {"expected": total, "actual": buckets_sum},
                 "status": "open",
                 "created_at": _now(),
+                "_version": 1,
             })
         calc_net = total - _f(p.get("prepayment")) - _f(p.get("security_deposit"))
         net_os = _f(p.get("net_os"))
@@ -62,6 +64,7 @@ def audit_parties(parties: List[Dict[str, Any]], source: str = "store") -> Dict[
                 "metrics": {"expected": net_os, "actual": calc_net},
                 "status": "open",
                 "created_at": _now(),
+                "_version": 1,
             })
         calc_nap = net_os - _f(p.get("provision"))
         nap = _f(p.get("net_after_provision"))
@@ -78,6 +81,7 @@ def audit_parties(parties: List[Dict[str, Any]], source: str = "store") -> Dict[
                 "metrics": {"expected": nap, "actual": calc_nap},
                 "status": "open",
                 "created_at": _now(),
+                "_version": 1,
             })
         if not str(p.get("tcode") or "").strip():
             exceptions.append({
@@ -92,6 +96,7 @@ def audit_parties(parties: List[Dict[str, Any]], source: str = "store") -> Dict[
                 "metrics": {},
                 "status": "open",
                 "created_at": _now(),
+                "_version": 1,
             })
         reason = str(p.get("reason") or "").strip()
         if not reason:
@@ -107,6 +112,7 @@ def audit_parties(parties: List[Dict[str, Any]], source: str = "store") -> Dict[
                 "metrics": {},
                 "status": "open",
                 "created_at": _now(),
+                "_version": 1,
             })
         elif any(g in reason.lower() for g in GENERIC_REASON_MARKERS):
             exceptions.append({
@@ -121,6 +127,7 @@ def audit_parties(parties: List[Dict[str, Any]], source: str = "store") -> Dict[
                 "metrics": {},
                 "status": "open",
                 "created_at": _now(),
+                "_version": 1,
             })
         if not str(p.get("ia_remark") or "").strip():
             exceptions.append({
@@ -135,6 +142,7 @@ def audit_parties(parties: List[Dict[str, Any]], source: str = "store") -> Dict[
                 "metrics": {},
                 "status": "open",
                 "created_at": _now(),
+                "_version": 1,
             })
 
     critical = sum(1 for e in exceptions if e["severity"] == "critical")
@@ -202,13 +210,23 @@ def list_exceptions(
     return items[:limit]
 
 
-def resolve_exception(store: Dict[str, Any], eid: str, status: str, note: str = "") -> Optional[Dict[str, Any]]:
+def resolve_exception(
+    store: Dict[str, Any],
+    eid: str,
+    status: str,
+    note: str = "",
+    *,
+    expected_version: Optional[int] = None,
+) -> Optional[Dict[str, Any]]:
     ensure_dq_store(store)
     for e in store["dq_exceptions"]:
         if e["id"] == eid:
+            ensure_version(e)
+            check_expected_version(e, expected_version)
             e["status"] = status
             e["resolved_at"] = _now()
             e["resolve_note"] = note
+            bump_version(e)
             # refresh gate counts for open items
             open_ex = [x for x in store["dq_exceptions"] if x.get("status") == "open"]
             critical = sum(1 for x in open_ex if x["severity"] == "critical")

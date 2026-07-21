@@ -1,0 +1,77 @@
+{
+  "realm": "onetouch",
+  "enabled": true,
+  "displayName": "OneTouch Audit",
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": false,
+  "editUsernameAllowed": false,
+  "bruteForceProtected": true,
+  "otpPolicyType": "totp",
+  "otpPolicyAlgorithm": "HmacSHA1",
+  "otpPolicyDigits": 6,
+  "otpPolicyLookAheadWindow": 1,
+  "otpPolicyPeriod": 30,
+  "clients": [
+    {
+      "clientId": "onetouch-audit",
+      "name": "OneTouch Audit SPA",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "onetouch-oidc-staging-secret",
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:5180/api/auth/oidc/callback",
+        "http://127.0.0.1:5180/api/auth/oidc/callback"
+      ],
+      "webOrigins": [
+        "http://localhost:5180",
+        "http://127.0.0.1:5180",
+        "+"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "defaultClientScopes": ["web-origins", "acr", "profile", "roles", "email"],
+      "optionalClientScopes": ["address", "phone", "offline_access", "microprofile-jwt"]
+    }
+  ],
+  "users": [
+    {
+      "username": "cfo",
+      "email": "cfo@onetouch.audit",
+      "firstName": "Marion",
+      "lastName": "Acheson",
+      "enabled": true,
+      "emailVerified": true,
+      "requiredActions": ["CONFIGURE_TOTP"],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "CfoOidcDemo1!",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "admin",
+      "email": "admin@onetouch.audit",
+      "firstName": "System",
+      "lastName": "Admin",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "AdminOidcDemo1!",
+          "temporary": false
+        }
+      ]
+    }
+  ]
+}

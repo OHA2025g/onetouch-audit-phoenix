@@ -2,23 +2,31 @@ import React, { useEffect, useState } from "react";
 import { api, fmtINR } from "@/lib/api";
 import { entityName, entityFilterOptions } from "@/lib/entities";
 import { SectionHeader, Card, RiskBadge } from "@/components/Atoms";
-import { Loading } from "@/pages/Cfo";
+import { Loading, LoadError } from "@/components/Loading";
 import { DataTable } from "@/components/DataTable";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
 export default function PartyRegister() {
   const [items, setItems] = useState(null);
+  const [error, setError] = useState("");
   const nav = useNavigate();
   const [searchParams] = useSearchParams();
 
-  useEffect(() => {
+  const load = () => {
+    setError("");
+    setItems(null);
     const params = { limit: 500 };
     if (searchParams.get("risk_high") === "1") params.risk_high = 1;
     if (searchParams.get("risk")) params.risk = searchParams.get("risk");
     if (searchParams.get("entity")) params.entity = searchParams.get("entity");
-    api.get("/parties", { params }).then(r => setItems(r.data.items));
-  }, [searchParams]);
+    api.get("/parties", { params })
+      .then((r) => setItems(r.data.items))
+      .catch(() => setError("Failed to load parties - sign in again if session expired"));
+  };
 
+  useEffect(() => { load(); }, [searchParams]);
+
+  if (error) return <LoadError message={error} onRetry={load} />;
   if (!items) return <Loading/>;
 
   const entities = [...new Set(items.map(i => i.entity))].sort();

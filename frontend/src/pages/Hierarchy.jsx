@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { SectionHeader, Card, CardHeader } from "@/components/Atoms";
-import { Loading } from "@/pages/Cfo";
+import { Loading, LoadError } from "@/components/Loading";
 
 export default function Hierarchy() {
   const [d, setD] = useState(null);
@@ -33,7 +33,7 @@ export default function Hierarchy() {
           <thead><tr><th>Role</th><th>Users</th></tr></thead>
           <tbody>{order.map(r => (
             <tr key={r}><td className="mono text-[11px] uppercase font-medium">{r}</td>
-              <td>{d.users_by_role[r]?.map(u => `${u.name} (${u.department})`).join(" · ") || "—"}</td></tr>
+              <td>{d.users_by_role[r]?.map(u => `${u.name} (${u.department})`).join(" · ") || "-"}</td></tr>
           ))}</tbody>
         </table>
       </Card>

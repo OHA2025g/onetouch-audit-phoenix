@@ -2,15 +2,23 @@ import React, { useEffect, useState } from "react";
 import { api, fmtINR } from "@/lib/api";
 import { entityName } from "@/lib/entities";
 import { SectionHeader, Card, CardHeader, KpiTile } from "@/components/Atoms";
-import { Loading } from "@/pages/Cfo";
+import { Loading, LoadError } from "@/components/Loading";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from "recharts";
 
 export default function AgeingTower() {
   const [s, setS] = useState(null);
   const [c, setC] = useState(null);
-  useEffect(() => {
-    Promise.all([api.get("/ageing/summary"), api.get("/dashboard/cfo")]).then(([a, b]) => { setS(a.data); setC(b.data); });
-  }, []);
+  const [error, setError] = useState("");
+  const load = () => {
+    setError("");
+    setS(null);
+    setC(null);
+    Promise.all([api.get("/ageing/summary"), api.get("/dashboard/cfo")])
+      .then(([a, b]) => { setS(a.data); setC(b.data); })
+      .catch(() => setError("Failed to load ageing data"));
+  };
+  useEffect(() => { load(); }, []);
+  if (error) return <LoadError message={error} onRetry={load} />;
   if (!s || !c) return <Loading/>;
   const k = c.kpis;
 
@@ -47,7 +55,7 @@ export default function AgeingTower() {
             <tbody>{c.entity_exposure.map(e => (
               <tr key={e.entity}>
                 <td className="font-medium text-left">{entityName(e)}</td>
-                <td className="mono text-[11px] text-slate-500 uppercase">—</td>
+                <td className="mono text-[11px] text-slate-500 uppercase">-</td>
                 <td>{e.parties}</td>
                 <td className="tabular-nums">{fmtINR(e.total)}</td>
                 <td className="tabular-nums text-amber-700">{fmtINR(e.exp_90)}</td>

@@ -26,13 +26,24 @@ class TestAuth:
         user = d.get("user", d)
         assert user["email"] == "cfo@onetouch.audit"
 
-    def test_users_list(self, session, api_url):
-        r = session.get(f"{api_url}/auth/users")
+    def test_users_list(self, session, auth_headers, api_url):
+        r = session.get(f"{api_url}/auth/users", headers=auth_headers)
         assert r.status_code == 200
         d = r.json()
         users = d.get("users", d) if isinstance(d, dict) else d
         assert isinstance(users, list)
         assert len(users) == 13, f"Expected 13 demo users, got {len(users)}"
+        for u in users:
+            assert "password" not in u
+
+    def test_users_list_requires_auth(self, session, api_url):
+        r = session.get(f"{api_url}/auth/users")
+        assert r.status_code in (401, 403)
+
+    def test_demo_login(self, session, api_url):
+        r = session.post(f"{api_url}/auth/demo-login", json={"email": "cfo@onetouch.audit"})
+        assert r.status_code == 200
+        assert r.json().get("token")
 
 
 # --- CFO Dashboard ---

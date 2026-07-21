@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { api, fmtINR } from "@/lib/api";
 import { entityName } from "@/lib/entities";
 import { SectionHeader, Card, KpiTile, RiskBadge } from "@/components/Atoms";
-import { Loading } from "@/pages/Cfo";
+import { Loading, LoadError } from "@/components/Loading";
 import { DataTable } from "@/components/DataTable";
 
 export default function Litigation() {
@@ -11,7 +12,20 @@ export default function Litigation() {
   if (!d) return <Loading/>;
   return (
     <div data-testid="litigation-page" className="space-y-6 fade-up">
-      <SectionHeader eyebrow="Legal" title="Litigation & Dispute Tracker"/>
+      <SectionHeader
+        eyebrow="Legal"
+        title="Litigation & Dispute Tracker"
+        right={
+          <Link to="/litigation/cases" className="mono text-[11px] uppercase border border-slate-300 px-3 py-2">
+            Structured cases →
+          </Link>
+        }
+      />
+      <p className="text-sm text-slate-600 -mt-2">
+        Keyword exposure list. Prefer{" "}
+        <Link className="underline" to="/litigation/cases">structured litigation cases</Link>{" "}
+        for chronology and hearing alerts.
+      </p>
       <div className="grid grid-cols-3 gap-3">
         <KpiTile tone="crit" label="Cases" value={d.count}/>
         <KpiTile tone="crit" label="Total Exposure" value={fmtINR(d.total_exposure)}/>

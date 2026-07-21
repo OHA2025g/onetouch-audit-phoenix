@@ -2,7 +2,7 @@ import React, { useEffect, useState, useMemo } from "react";
 import { Link } from "react-router-dom";
 import { api } from "@/lib/api";
 import { SectionHeader, Card, StatusPill, SeverityBadge, SLAIndicator } from "@/components/Atoms";
-import { Loading } from "@/pages/Cfo";
+import { Loading, LoadError } from "@/components/Loading";
 
 const COLUMNS = ["Open", "In Review", "Closed"];
 
@@ -35,7 +35,7 @@ export default function DelegateBoard() {
             <div className="px-5 py-3 border-b border-slate-200 flex items-center justify-between">
               <div>
                 <div className="eyebrow mb-0.5">Delegate</div>
-                <div className="font-medium">{userMap[del]?.name || del} <span className="mono text-[10px] uppercase text-slate-500 ml-2">{userMap[del]?.role || "—"}</span></div>
+                <div className="font-medium">{userMap[del]?.name || del} <span className="mono text-[10px] uppercase text-slate-500 ml-2">{userMap[del]?.role || "-"}</span></div>
               </div>
               <div className="mono text-[10px] uppercase text-slate-500">{Object.values(lanes).flat().length} tasks</div>
             </div>

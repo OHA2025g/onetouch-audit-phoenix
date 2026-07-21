@@ -1,12 +1,21 @@
 import React, { useEffect, useState } from "react";
 import { api, fmtINR } from "@/lib/api";
 import { SectionHeader, Card } from "@/components/Atoms";
-import { Loading } from "@/pages/Cfo";
+import { Loading, LoadError } from "@/components/Loading";
 import { DataTable } from "@/components/DataTable";
 
 export default function EntityExposure() {
   const [items, setItems] = useState(null);
-  useEffect(() => { api.get("/entities").then(r => setItems(r.data.items)); }, []);
+  const [error, setError] = useState("");
+  const load = () => {
+    setError("");
+    setItems(null);
+    api.get("/entities")
+      .then((r) => setItems(r.data.items))
+      .catch(() => setError("Failed to load entity exposure - sign in again if session expired"));
+  };
+  useEffect(() => { load(); }, []);
+  if (error) return <LoadError message={error} onRetry={load} />;
   if (!items) return <Loading/>;
   return (
     <div data-testid="entity-exposure" className="space-y-6 fade-up">

@@ -23,6 +23,7 @@ Legend — presence status:
 | `sla_watch` | SLA funnel + escalate/notify proposals | `skill_sla_watch`, SLA “Agent watch” | Read + escalate/notify | Yes |
 | `ac_pack` | Audit Committee brief from live STORE | `skill_ac_pack`, AC “Agent pack” | Read + optional notify | Yes for notify |
 | `portfolio_qa` | Portfolio Q&A over KPIs/SLA/heatmap | `skill_portfolio_qa` | Read-only | N/A |
+| `invoice_extract` | Upload invoice PDF/image → structured fields → HITL confirm into recon | `skill_invoice_extract`, `/invoices/*`, Invoice Extract page | Read + HITL write via confirm API | Yes |
 
 **APIs:** `GET /api/agents/catalog`, `POST /api/agents/run`, `GET /api/agents/runs`, `GET /api/agents/approvals`, `POST .../approve|reject`  
 **UI:** `frontend/src/pages/AgentsWorkbench.jsx`  
@@ -109,9 +110,12 @@ Legend — presence status:
 
 | Attribute | Finding |
 |-----------|---------|
-| **Status** | NOT PRESENT (only “reconcil” remark → Finance department heuristic) |
-| **Data** | No invoices, receipts, bank entries |
-| **Action** | ERP/bank integration dependency; interim manual queue only |
+| **Status** | PRESENT AND OPERATIONAL (demo) + invoice upload extract |
+| **Equivalence** | `payment_recon` catalog + `/recon/*` HITL match; `invoice_extract` agent + `/invoices/*` upload→fields→confirm into `recon_invoices` |
+| **Backend** | `recon_services.py`, `invoice_extract_services.py`, phase4 routes |
+| **Frontend** | `PaymentRecon.jsx`, `InvoiceExtract.jsx` |
+| **Gaps** | ERP/bank replace demo feeds; OCR quality for complex PDFs |
+| **Action** | Keep HITL; swap adapters when ERP ready |
 
 ### Agent 9 — Lease and Security Deposit Agent
 

@@ -2,12 +2,21 @@ import React, { useEffect, useState } from "react";
 import { api, fmtINR } from "@/lib/api";
 import { entityName } from "@/lib/entities";
 import { SectionHeader, Card } from "@/components/Atoms";
-import { Loading } from "@/pages/Cfo";
+import { Loading, LoadError } from "@/components/Loading";
 import { DataTable } from "@/components/DataTable";
 
 export default function Prepayment() {
   const [items, setItems] = useState(null);
-  useEffect(() => { api.get("/parties?limit=500").then(r => setItems(r.data.items)); }, []);
+  const [error, setError] = useState("");
+  const load = () => {
+    setError("");
+    setItems(null);
+    api.get("/parties?limit=500")
+      .then((r) => setItems(r.data.items))
+      .catch(() => setError("Failed to load prepayments - sign in again if session expired"));
+  };
+  useEffect(() => { load(); }, []);
+  if (error) return <LoadError message={error} onRetry={load} />;
   if (!items) return <Loading/>;
   const f = items.filter(p => (p.prepayment||0) > 0);
   return (

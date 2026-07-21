@@ -7,6 +7,8 @@ import time
 import pytest
 import requests
 
+pytestmark = pytest.mark.slow
+
 
 class TestPerformance:
     def test_cfo_dashboard_latency(self, session, auth_headers, api_url):

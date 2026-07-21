@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, fmtINR } from "@/lib/api";
 import { Card, CardHeader, KpiTile, SectionHeader, RiskBadge } from "@/components/Atoms";
-import { Loading } from "@/pages/Cfo";
+import { Loading, LoadError } from "@/components/Loading";
 import { DataTable } from "@/components/DataTable";
 import { ChartPanel } from "@/pages/kpi/ChartPanel";
 import { RiskHeatmapGrid, heatmapDrillPath } from "@/components/charts";
@@ -69,7 +69,7 @@ export default function HeatmapDrilldown() {
         if (c.key === "party" || c.key === "entity_name") {
           return <span className="font-medium text-sm">{row[c.key]}</span>;
         }
-        return <span className="text-sm">{row[c.key] ?? "—"}</span>;
+        return <span className="text-sm">{row[c.key] ?? "-"}</span>;
       },
     }));
   }, [data]);
@@ -194,7 +194,7 @@ export default function HeatmapDrilldown() {
       {/* Context mini row */}
       {ctxRow && (
         <Card>
-          <CardHeader eyebrow="Orientation" title={`${ctxRow.entity_name || ctxRow.entity} — band row`} />
+          <CardHeader eyebrow="Orientation" title={`${ctxRow.entity_name || ctxRow.entity} - band row`} />
           <div className="p-3">
             <RiskHeatmapGrid
               series={[ctxRow]}

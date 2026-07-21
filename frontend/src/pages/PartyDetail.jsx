@@ -3,7 +3,7 @@ import { useParams, Link } from "react-router-dom";
 import { api, fmtINR } from "@/lib/api";
 import { entityName } from "@/lib/entities";
 import { SectionHeader, Card, CardHeader, KpiTile, RiskBadge, SeverityBadge, StatusPill, SLAIndicator } from "@/components/Atoms";
-import { Loading } from "@/pages/Cfo";
+import { Loading, LoadError } from "@/components/Loading";
 import { ArrowLeft, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
@@ -45,7 +45,7 @@ export default function PartyDetail() {
       setPtp({ promised_amount: "", promised_date: "", channel: "verbal", note: "" });
       load();
     } catch (e) {
-      toast.error(e.response?.data?.detail || "PTP failed — need an open task for this party");
+      toast.error(e.response?.data?.detail || "PTP failed - need an open task for this party");
     }
   };
 

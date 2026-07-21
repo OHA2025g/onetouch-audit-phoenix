@@ -31,6 +31,22 @@ from phase2_services import (
     monitor_promises,
     broken_promise_count,
 )
+from phase3_services import (
+    seed_phase3,
+    promote_disputes_from_keywords,
+    promote_exits_from_keywords,
+    promote_litigation_from_keywords,
+    sd_overcoverage_list,
+    hearings_within_days,
+    exit_checklist_complete,
+)
+from phase4_services import (
+    seed_phase4,
+    generate_recommendations,
+    run_forecast_rules,
+)
+from invoice_extract_services import ensure_invoice_extract_store
+from abac_services import enrich_user, filter_by_entity, in_entity_scope
 
 
 @dataclass
@@ -65,6 +81,28 @@ AGENT_TOOLS: Dict[str, List[str]] = {
         "list_promises", "monitor_promises", "list_open_tasks", "get_task",
         "propose_comment", "propose_escalate", "propose_notify",
     ],
+    "dispute_waiver": [
+        "promote_disputes", "list_disputes", "list_waivers", "propose_notify",
+    ],
+    "exit_fnf": [
+        "promote_exits", "list_exits", "propose_notify", "list_fnf",
+    ],
+    "litigation_mgmt": [
+        "promote_litigation", "list_litigation_cases", "list_hearings_due",
+        "propose_notify", "list_litigation",
+    ],
+    "lease_sd": [
+        "list_sd_overcoverage", "list_sd_adjustments", "propose_notify", "get_party",
+    ],
+    "provision": [
+        "recommend_provisions", "list_provisions", "propose_notify", "get_party",
+    ],
+    "forecast": [
+        "run_forecast", "list_forecasts",
+    ],
+    "invoice_extract": [
+        "list_invoice_extracts", "get_invoice_extract", "propose_notify",
+    ],
     "investigate": [
         "kpi_drill", "heatmap_drill", "get_party", "list_exceptions",
         "list_open_tasks", "list_risk_rules", "cfo_kpis",
@@ -94,7 +132,7 @@ AGENT_TOOLS: Dict[str, List[str]] = {
     "ac_pack": [
         "audit_committee_report", "list_open_tasks", "cfo_kpis",
         "list_litigation", "list_fnf", "provision_gaps", "get_dq_gate",
-        "list_promises", "propose_notify",
+        "list_promises", "list_provisions", "list_forecasts", "propose_notify",
     ],
     "portfolio_qa": [
         "cfo_kpis", "list_open_tasks", "heatmap_drill", "kpi_drill",
@@ -123,10 +161,12 @@ def _find_party(store: Dict[str, Any], pid: str) -> Optional[Dict[str, Any]]:
 def execute_tool(name: str, args: Dict[str, Any], ctx: ToolContext) -> Dict[str, Any]:
     store = ctx.store
     fmt = ctx.fmt_inr
+    actor = enrich_user(ctx.actor, store)
 
     try:
         if name == "list_open_tasks":
             items = [t for t in store["tasks"] if t.get("status") != "Closed"]
+            items = filter_by_entity(items, actor)
             sla = args.get("sla")
             esc = args.get("escalation")
             dept = args.get("department")
@@ -156,6 +196,8 @@ def execute_tool(name: str, args: Dict[str, Any], ctx: ToolContext) -> Dict[str,
             t = _find_task(store, args.get("task_id") or "")
             if not t:
                 return {"ok": False, "error": "Task not found"}
+            if not in_entity_scope(t, actor):
+                return {"ok": False, "error": "Entity out of scope for this user"}
             return {"ok": True, "summary": f"Loaded {t['id']}", "task": t}
 
         if name == "get_party":
@@ -166,12 +208,14 @@ def execute_tool(name: str, args: Dict[str, Any], ctx: ToolContext) -> Dict[str,
                 p = next((x for x in store["parties"] if name_q and name_q in (x.get("party") or "").lower()), None)
             if not p:
                 return {"ok": False, "error": "Party not found"}
+            if not in_entity_scope(p, actor):
+                return {"ok": False, "error": "Entity out of scope for this user"}
             return {"ok": True, "summary": f"Loaded {p['id']}", "party": p}
 
         if name == "search_parties":
             q = (args.get("q") or "").lower()
             risk = args.get("risk")
-            items = store["parties"]
+            items = filter_by_entity(store["parties"], actor)
             if q:
                 items = [p for p in items if q in (p.get("party") or "").lower() or q in (p.get("entity") or "").lower()]
             if risk:
@@ -194,6 +238,7 @@ def execute_tool(name: str, args: Dict[str, Any], ctx: ToolContext) -> Dict[str,
 
         if name == "list_exceptions":
             items = [e for e in store["exceptions"] if e.get("status") == "Open"]
+            items = filter_by_entity(items, actor)
             if args.get("party_id"):
                 items = [e for e in items if e.get("party_id") == args["party_id"]]
             if args.get("entity"):
@@ -637,6 +682,132 @@ def execute_tool(name: str, args: Dict[str, Any], ctx: ToolContext) -> Dict[str,
             seed_phase2(store)
             result = monitor_promises(store)
             return {"ok": True, "summary": f"Newly broken: {result['newly_broken']}", **result}
+
+        if name == "promote_disputes":
+            seed_phase3(store)
+            created = promote_disputes_from_keywords(store, limit=int(args.get("limit") or 40))
+            return {"ok": True, "summary": f"Promoted {len(created)} disputes", "items": created}
+
+        if name == "list_disputes":
+            seed_phase3(store)
+            status = args.get("status")
+            items = store.get("dispute_cases") or []
+            if status:
+                items = [d for d in items if d.get("status") == status]
+            return {"ok": True, "summary": f"{len(items)} disputes", "items": items[: int(args.get("limit") or 50)]}
+
+        if name == "list_waivers":
+            seed_phase3(store)
+            status = args.get("status")
+            items = store.get("waiver_requests") or []
+            if status:
+                items = [w for w in items if w.get("status") == status]
+            return {"ok": True, "summary": f"{len(items)} waivers", "items": items[: int(args.get("limit") or 50)]}
+
+        if name == "promote_exits":
+            seed_phase3(store)
+            created = promote_exits_from_keywords(store, limit=int(args.get("limit") or 40))
+            return {"ok": True, "summary": f"Promoted {len(created)} exits", "items": created}
+
+        if name == "list_exits":
+            seed_phase3(store)
+            items = store.get("exit_cases") or []
+            status = args.get("status")
+            if status:
+                items = [e for e in items if e.get("status") == status]
+            incomplete = [e for e in items if e.get("status") == "open" and not exit_checklist_complete(e)]
+            return {
+                "ok": True,
+                "summary": f"{len(items)} exits · {len(incomplete)} checklist incomplete",
+                "items": items[: int(args.get("limit") or 50)],
+                "incomplete": incomplete[:20],
+            }
+
+        if name == "promote_litigation":
+            seed_phase3(store)
+            created = promote_litigation_from_keywords(store, limit=int(args.get("limit") or 40))
+            return {"ok": True, "summary": f"Promoted {len(created)} litigation cases", "items": created}
+
+        if name == "list_litigation_cases":
+            seed_phase3(store)
+            items = store.get("litigation_cases") or []
+            status = args.get("status")
+            if status:
+                items = [c for c in items if c.get("status") == status]
+            return {"ok": True, "summary": f"{len(items)} litigation cases", "items": items[: int(args.get("limit") or 50)]}
+
+        if name == "list_hearings_due":
+            seed_phase3(store)
+            days = int(args.get("days") or 7)
+            items = hearings_within_days(store, days=days)
+            return {"ok": True, "summary": f"{len(items)} hearings within {days}d", "items": items}
+
+        if name == "list_sd_overcoverage":
+            items = sd_overcoverage_list(store.get("parties") or [], limit=int(args.get("limit") or 50))
+            return {"ok": True, "summary": f"{len(items)} SD > net_os", "items": items}
+
+        if name == "list_sd_adjustments":
+            seed_phase3(store)
+            items = store.get("sd_adjustments") or []
+            status = args.get("status")
+            if status:
+                items = [a for a in items if a.get("status") == status]
+            return {"ok": True, "summary": f"{len(items)} SD adjustments", "items": items[: int(args.get("limit") or 50)]}
+
+        if name == "recommend_provisions":
+            seed_phase4(store)
+            created = generate_recommendations(
+                store,
+                party_id=args.get("party_id"),
+                limit=int(args.get("limit") or 40),
+                min_gap=float(args.get("min_gap") or 1.0),
+            )
+            return {"ok": True, "summary": f"{len(created)} provision recommendations", "items": created}
+
+        if name == "list_provisions":
+            seed_phase4(store)
+            status = args.get("status")
+            items = store.get("provision_recommendations") or []
+            if status:
+                items = [r for r in items if r.get("status") == status]
+            return {"ok": True, "summary": f"{len(items)} recommendations", "items": items[: int(args.get("limit") or 50)]}
+
+        if name == "run_forecast":
+            seed_phase4(store)
+            forecast = run_forecast_rules(store, as_of=args.get("as_of"))
+            return {"ok": True, "summary": f"Forecast {forecast['id']} base {forecast['components_total']}", "forecast": forecast}
+
+        if name == "list_forecasts":
+            seed_phase4(store)
+            items = store.get("forecasts") or []
+            return {"ok": True, "summary": f"{len(items)} forecasts", "items": items[: int(args.get("limit") or 10)]}
+
+        if name == "list_invoice_extracts":
+            seed_phase4(store)
+            ensure_invoice_extract_store(store)
+            items = list(store.get("invoice_extracts") or [])
+            items = filter_by_entity(items, actor)
+            status = args.get("status")
+            if status:
+                items = [e for e in items if e.get("status") == status]
+            return {
+                "ok": True,
+                "summary": f"{len(items)} invoice extracts",
+                "items": items[: int(args.get("limit") or 50)],
+                "total": len(items),
+            }
+
+        if name == "get_invoice_extract":
+            seed_phase4(store)
+            ensure_invoice_extract_store(store)
+            eid = args.get("extract_id") or args.get("id")
+            rec = next((e for e in (store.get("invoice_extracts") or []) if e.get("id") == eid), None)
+            if not rec:
+                return {"ok": False, "summary": "Extract not found", "items": []}
+            scoped = filter_by_entity([rec], actor)
+            if not scoped:
+                return {"ok": False, "summary": "Outside entity scope", "items": []}
+            return {"ok": True, "summary": f"Extract {eid}", "items": scoped}
 
         # ---- Write / proposal-executing tools (HITL) ----
         if name == "propose_execute_nba":

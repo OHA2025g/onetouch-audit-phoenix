@@ -1,0 +1,41 @@
+# Corporate IdP overlay template (Azure AD / Okta) — G3-03
+#
+# Copy env values from your tenant; do not commit secrets.
+#
+# Azure AD example:
+#   OTA_OIDC_ENABLED=1
+#   OTA_OIDC_PROVIDER=azure
+#   OTA_OIDC_ISSUER=https://login.microsoftonline.com/<TENANT_ID>/v2.0
+#   OTA_OIDC_INTERNAL_ISSUER=https://login.microsoftonline.com/<TENANT_ID>/v2.0
+#   OTA_OIDC_CLIENT_ID=<app-registration-client-id>
+#   OTA_OIDC_CLIENT_SECRET=<app-registration-secret>
+#   OTA_OIDC_REDIRECT_URI=https://<app-host>/api/auth/oidc/callback
+#   OTA_OIDC_POST_LOGIN_REDIRECT=https://<app-host>/auth/oidc/complete
+#   OTA_OIDC_MFA=1
+#
+# Okta example:
+#   OTA_OIDC_PROVIDER=okta
+#   OTA_OIDC_ISSUER=https://<org>.okta.com/oauth2/default
+#   OTA_OIDC_CLIENT_ID=...
+#   OTA_OIDC_CLIENT_SECRET=...
+#
+# Usage (after filling secrets in a local .env.corp — never commit):
+#   docker compose -f docker-compose.yml -f docker-compose.oidc-corp.yml --env-file .env.corp up --build
+#
+# Users must exist in local DEMO_USERS (email match) until SCIM/JIT is added.
+
+services:
+  backend:
+    environment:
+      OTA_OIDC_ENABLED: ${OTA_OIDC_ENABLED:-0}
+      OTA_OIDC_PROVIDER: ${OTA_OIDC_PROVIDER:-azure}
+      OTA_OIDC_ISSUER: ${OTA_OIDC_ISSUER:-}
+      OTA_OIDC_INTERNAL_ISSUER: ${OTA_OIDC_INTERNAL_ISSUER:-}
+      OTA_OIDC_CLIENT_ID: ${OTA_OIDC_CLIENT_ID:-}
+      OTA_OIDC_CLIENT_SECRET: ${OTA_OIDC_CLIENT_SECRET:-}
+      OTA_OIDC_REDIRECT_URI: ${OTA_OIDC_REDIRECT_URI:-http://localhost:5180/api/auth/oidc/callback}
+      OTA_OIDC_POST_LOGIN_REDIRECT: ${OTA_OIDC_POST_LOGIN_REDIRECT:-http://localhost:5180/auth/oidc/complete}
+      OTA_OIDC_AUTHORIZE_URL: ${OTA_OIDC_AUTHORIZE_URL:-}
+      OTA_OIDC_TOKEN_URL: ${OTA_OIDC_TOKEN_URL:-}
+      OTA_OIDC_MFA: ${OTA_OIDC_MFA:-1}
+      OTA_DEMO_MODE: ${OTA_DEMO_MODE:-0}

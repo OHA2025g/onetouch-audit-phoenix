@@ -1,6 +1,7 @@
 """Excel ingestion pipeline for Main.xlsx, PPT.xlsx, and Partywise.xlsx."""
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import uuid
@@ -351,10 +352,13 @@ def save_upload(session_id: str, file_type: str, filename: str, content: bytes) 
 
     dest = UPLOAD_ROOT / session_id / f"{file_type}_{filename}"
     dest.write_bytes(content)
+    digest = hashlib.sha256(content).hexdigest()
     parsed = parse_excel_file(dest, file_type)
     session["files"][file_type] = {
         "filename": filename,
         "path": str(dest),
+        "sha256": digest,
+        "size": len(content),
         "parsed": parsed,
         "uploaded_at": datetime.now(timezone.utc).isoformat(),
     }

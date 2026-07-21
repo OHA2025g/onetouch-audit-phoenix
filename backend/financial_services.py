@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Tuple
 
+from money import as_float, money, q2
+
 BUCKETS = [
     "b_0_30", "b_31_60", "b_61_90", "b_91_180",
     "b_181_360", "b_361_730", "b_above_730",
@@ -13,54 +15,58 @@ BAND_WEIGHT = {
 }
 
 REASON_KEYWORDS: List[Tuple[str, List[str]]] = [
-    ("litigation", ["litigation", "suit", "court", "legal notice"]),
-    ("dispute", ["dispute", "disputed", "contested"]),
+    ("litigation", ["litigation", "suit", "court", "legal notice", "arbitration"]),
+    ("dispute", ["dispute", "disputed", "contested", "claim"]),
     ("fnf", ["f&f", "full and final", "full & final"]),
-    ("exit", ["exit", "exited", "terminated", "vacation"]),
-    ("waiver", ["waiver", "waive", "write-off", "write off"]),
-    ("reconciliation", ["reconcil", "mismatch", "unallocated"]),
-    ("leasing", ["lease", "licence", "license", "cam", "rent free"]),
+    ("exit", ["exit", "exited", "terminated", "vacation", "handover"]),
+    ("waiver", ["waiver", "waive", "write-off", "write off", "writeoff"]),
+    ("reconciliation", ["reconcil", "mismatch", "unallocated", "unapplied"]),
+    ("security_deposit", ["security deposit", " sd ", "sd adjustment", "deposit refund"]),
+    ("gst_tax", [" gst", "gst ", "tds", "withholding", "tax credit"]),
+    ("cam_charges", [" cam", "cam ", "common area", "maintenance charge"]),
+    ("force_majeure", ["covid", "force majeure", "lockdown", "pandemic"]),
+    ("leasing", ["lease", "licence", "license", "rent free", "fit-out", "fit out"]),
     ("accounting_adjustment", ["provision", "adjustment", "credit note", "debit note"]),
-    ("collection", ["follow-up", "follow up", "collection", "ptp", "promise", "payment pending"]),
+    ("collection", ["follow-up", "follow up", "collection", "ptp", "promise", "payment pending", "dunning"]),
 ]
+
+REASON_RULE_PACK_VERSION = "1.1.0"
 
 
 def _f(x: Any) -> float:
-    try:
-        return float(x or 0)
-    except (TypeError, ValueError):
-        return 0.0
+    """Legacy float bridge — uses Decimal under the hood (invalid → 0 for aggregation)."""
+    return as_float(money(x))
 
 
 def calc_party_exposure(party: Dict[str, Any]) -> Dict[str, Any]:
     buckets = {k: _f(party.get(k)) for k in BUCKETS}
     bucket_sum = sum(buckets.values())
-    total = _f(party.get("total"))
-    prepayment = _f(party.get("prepayment"))
-    sd = _f(party.get("security_deposit"))
-    net_os = _f(party.get("net_os"))
-    provision = _f(party.get("provision"))
-    nap = _f(party.get("net_after_provision"))
+    total = money(party.get("total"))
+    prepayment = money(party.get("prepayment"))
+    sd = money(party.get("security_deposit"))
+    net_os = money(party.get("net_os"))
+    provision = money(party.get("provision"))
+    nap = money(party.get("net_after_provision"))
     calc_net = total - prepayment - sd
     calc_nap = net_os - provision
-    exposure_360 = buckets["b_361_730"] + buckets["b_above_730"]
+    exposure_360 = money(buckets["b_361_730"]) + money(buckets["b_above_730"])
     return {
         "party_id": party.get("id"),
         "party": party.get("party"),
         "entity": party.get("entity"),
         "buckets": buckets,
-        "bucket_sum": round(bucket_sum, 2),
-        "gross": round(total, 2),
-        "prepayment": round(prepayment, 2),
-        "security_deposit": round(sd, 2),
-        "net_os": round(net_os, 2),
-        "calc_net_os": round(calc_net, 2),
-        "provision": round(provision, 2),
-        "net_after_provision": round(nap, 2),
-        "calc_net_after_provision": round(calc_nap, 2),
-        "exposure_360": round(exposure_360, 2),
-        "provision_coverage": round((provision / net_os) if net_os else 0, 4),
-        "deposit_coverage": round((sd / total) if total else 0, 4),
+        "bucket_sum": float(q2(bucket_sum)),
+        "gross": float(q2(total)),
+        "prepayment": float(q2(prepayment)),
+        "security_deposit": float(q2(sd)),
+        "net_os": float(q2(net_os)),
+        "calc_net_os": float(q2(calc_net)),
+        "provision": float(q2(provision)),
+        "net_after_provision": float(q2(nap)),
+        "calc_net_after_provision": float(q2(calc_nap)),
+        "exposure_360": float(q2(exposure_360)),
+        "provision_coverage": float(q2((provision / net_os) if net_os else 0)),
+        "deposit_coverage": float(q2((sd / total) if total else 0)),
     }
 
 
@@ -225,6 +231,11 @@ def build_collection_queue(
 
 def classify_reason(text: str, ia_remark: str = "") -> Dict[str, Any]:
     blob = f"{text or ''} {ia_remark or ''}".strip().lower()
+    base_meta = {
+        "method": "keyword_rules",
+        "rule_pack_version": REASON_RULE_PACK_VERSION,
+        "prompt_id": "rules.reason_classify",
+    }
     if not blob:
         return {
             "code": "unknown",
@@ -232,6 +243,7 @@ def classify_reason(text: str, ia_remark: str = "") -> Dict[str, Any]:
             "confidence": 0.2,
             "status": "needs_review",
             "matched_keywords": [],
+            **base_meta,
         }
     generic = any(g in blob for g in ("under follow-up", "follow up", "follow-up", "wip", "in process"))
     hits = []
@@ -247,6 +259,7 @@ def classify_reason(text: str, ia_remark: str = "") -> Dict[str, Any]:
                 "confidence": 0.35,
                 "status": "needs_review",
                 "matched_keywords": ["follow-up"],
+                **base_meta,
             }
         return {
             "code": "unknown",
@@ -254,6 +267,7 @@ def classify_reason(text: str, ia_remark: str = "") -> Dict[str, Any]:
             "confidence": 0.4,
             "status": "needs_review",
             "matched_keywords": [],
+            **base_meta,
         }
     # strongest by first keyword list order priority (litigation first)
     code, matched = hits[0]
@@ -267,6 +281,7 @@ def classify_reason(text: str, ia_remark: str = "") -> Dict[str, Any]:
         "confidence": conf,
         "status": status,
         "matched_keywords": matched,
+        **base_meta,
     }
 
 

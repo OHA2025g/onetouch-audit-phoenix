@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "@/lib/api";
 import { SectionHeader, Card, SeverityBadge, RiskBadge, SLAIndicator } from "@/components/Atoms";
-import { Loading } from "@/pages/Cfo";
+import { Loading, LoadError } from "@/components/Loading";
 import { DataTable } from "@/components/DataTable";
 import { Bot } from "lucide-react";
 import { toast } from "sonner";
@@ -28,7 +28,7 @@ export default function EscalationCenter() {
         params: { top_n: 5 },
       });
       setPack(r.data.run);
-      toast.success("Remediation pack ready — review in Agent Workbench to approve");
+      toast.success("Remediation pack ready - review in Agent Workbench to approve");
     } catch (e) {
       toast.error(e.response?.data?.detail || "Agent failed");
     } finally {

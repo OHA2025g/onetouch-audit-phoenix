@@ -2,15 +2,25 @@ import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/lib/api";
 import { SectionHeader, Card, CardHeader } from "@/components/Atoms";
-import { Loading } from "@/pages/Cfo";
+import { Loading, LoadError } from "@/components/Loading";
 import { RiskHeatmapGrid, heatmapDrillPath } from "@/components/charts";
 
 export default function RiskHeatmap() {
   const [d, setD] = useState(null);
+  const [error, setError] = useState("");
   const nav = useNavigate();
-  useEffect(() => {
-    api.get("/dashboard/cfo").then((r) => setD(r.data));
-  }, []);
+
+  const load = () => {
+    setError("");
+    setD(null);
+    api.get("/dashboard/cfo")
+      .then((r) => setD(r.data))
+      .catch(() => setError("Failed to load risk heatmap - sign in again if session expired"));
+  };
+
+  useEffect(() => { load(); }, []);
+
+  if (error) return <LoadError message={error} onRetry={load} />;
   if (!d) return <Loading />;
 
   const series = (d.heatmap || []).map((r) => ({ ...r, key: r.entity }));

@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { api, fmtINR } from "@/lib/api";
 import { entityName } from "@/lib/entities";
 import { SectionHeader, Card, KpiTile, RiskBadge } from "@/components/Atoms";
-import { Loading } from "@/pages/Cfo";
+import { Loading, LoadError } from "@/components/Loading";
 import { DataTable } from "@/components/DataTable";
 
 export default function Fnf() {
@@ -11,7 +12,20 @@ export default function Fnf() {
   if (!d) return <Loading/>;
   return (
     <div data-testid="fnf-page" className="space-y-6 fade-up">
-      <SectionHeader eyebrow="Leasing" title="Brand Exit / F&F Tracker"/>
+      <SectionHeader
+        eyebrow="Leasing"
+        title="Brand Exit / F&F Tracker"
+        right={
+          <Link to="/exits" className="mono text-[11px] uppercase border border-slate-300 px-3 py-2">
+            Structured cases →
+          </Link>
+        }
+      />
+      <p className="text-sm text-slate-600 -mt-2">
+        Keyword exposure list. Prefer{" "}
+        <Link className="underline" to="/exits">structured exit cases</Link>{" "}
+        with frozen dues snapshot and close checklist.
+      </p>
       <div className="grid grid-cols-2 gap-3">
         <KpiTile tone="warn" label="F&F Cases" value={d.count}/>
         <KpiTile tone="warn" label="F&F Exposure" value={fmtINR(d.total_exposure)}/>

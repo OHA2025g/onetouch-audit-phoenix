@@ -31,6 +31,13 @@ def run_skill(
         "nba": skill_nba,
         "dunning": skill_dunning,
         "ptp_monitor": skill_ptp_monitor,
+        "dispute_waiver": skill_dispute_waiver,
+        "exit_fnf": skill_exit_fnf,
+        "litigation_mgmt": skill_litigation_mgmt,
+        "lease_sd": skill_lease_sd,
+        "provision": skill_provision,
+        "forecast": skill_forecast,
+        "invoice_extract": skill_invoice_extract,
     }
     fn = handlers.get(agent)
     if not fn:
@@ -640,6 +647,10 @@ def skill_ac_pack(params: Dict[str, Any], tool: ToolFn, ctx: ToolContext) -> Dic
     promises = tool("list_promises", {"limit": 100})
     broken = [p for p in (promises.get("items") or []) if p.get("status") == "broken"]
     open_ptp = [p for p in (promises.get("items") or []) if p.get("status") == "open"]
+    prov = tool("list_provisions", {"status": "proposed", "limit": 20})
+    forecasts = tool("list_forecasts", {"limit": 1})
+    latest_fc = (forecasts.get("items") or [None])[0]
+    fc_scenarios = {s.get("name"): s.get("expected_cash") for s in (latest_fc or {}).get("scenarios") or []}
     insights = [
         f"Litigation parties: {ac.get('litigation_count')} · exposure {fmt(ac.get('litigation_exposure') or 0)}",
         f"F&F parties: {ac.get('fnf_count')} · exposure {fmt(ac.get('fnf_exposure') or 0)}",
@@ -647,15 +658,24 @@ def skill_ac_pack(params: Dict[str, Any], tool: ToolFn, ctx: ToolContext) -> Dic
         f"Portfolio net after provision: {fmt(k.get('net_after_provision') or 0)}",
         f"High-risk cases: {k.get('high_risk_cases')} · CFO escalations: {k.get('cfo_escalations')}",
         f"Top provision gaps: {len(gaps.get('items') or [])} parties flagged",
+        f"Phase 4 provision recs proposed: {len(prov.get('items') or [])}",
         f"DQ gate: {g.get('status', 'unknown')} · critical {g.get('critical', '—')} · warn {g.get('warn', '—')}",
         f"PTP: {len(open_ptp)} open · {len(broken)} broken (feeds collection priority)",
     ]
+    if latest_fc:
+        insights.append(
+            f"Forecast {latest_fc.get('id')}: base {fmt(fc_scenarios.get('base') or 0)} · "
+            f"best {fmt(fc_scenarios.get('best') or 0)} · downside {fmt(fc_scenarios.get('downside') or 0)}"
+        )
+    else:
+        insights.append("No forecast run yet — open /forecast or run forecast agent")
     questions = [
         "Which High/VH mall concentrations have remediation owners named this week?",
         "Is provision adequate vs aged >360 exposure for top gaps?",
         "What is timeline to clear L3–L5 escalations?",
         "Have critical data-quality formula breaks been cleared before committee decisions?",
         "Which broken promises are still without escalation?",
+        "Have Finance Controllers cleared Phase 4 provision recommendations?",
     ]
     proposed = [{
         "title": "Notify Audit Committee — pack ready",
@@ -670,6 +690,8 @@ def skill_ac_pack(params: Dict[str, Any], tool: ToolFn, ctx: ToolContext) -> Dic
     }]
     brief = (
         "Audit Committee pack assembled from live STORE: litigation, F&F, provision gaps, "
+        f"Phase 4 recs ({len(prov.get('items') or [])} proposed), "
+        f"forecast {'ready' if latest_fc else 'pending'}, "
         f"DQ gate ({g.get('status', 'n/a')}), PTP ({len(broken)} broken), "
         f"and {len(esc.get('items') or [])} CFO-level escalations."
     )
@@ -679,14 +701,17 @@ def skill_ac_pack(params: Dict[str, Any], tool: ToolFn, ctx: ToolContext) -> Dic
         "proposed_actions": proposed,
         "links": [
             {"label": "Audit Committee Pack", "path": "/audit-committee"},
-            {"label": "Litigation Tracker", "path": "/litigation"},
-            {"label": "F&F Tracker", "path": "/fnf"},
+            {"label": "Litigation Cases", "path": "/litigation/cases"},
+            {"label": "Exit / F&F Cases", "path": "/exits"},
             {"label": "Provision Adequacy", "path": "/provision"},
+            {"label": "Cash Forecast", "path": "/forecast"},
             {"label": "DQ Exceptions", "path": "/dq/exceptions"},
             {"label": "Promises (PTP)", "path": "/collections/promises"},
         ],
         "appendix": {
             "provision_gaps": (gaps.get("items") or [])[:10],
+            "provision_recommendations": (prov.get("items") or [])[:10],
+            "forecast": latest_fc,
             "escalations": esc.get("items") or [],
             "dq_gate": g,
             "ptp": {"open": len(open_ptp), "broken": len(broken), "broken_items": broken[:8]},
@@ -910,4 +935,336 @@ def skill_ptp_monitor(params: Dict[str, Any], tool: ToolFn, ctx: ToolContext) ->
             {"label": "NBA", "path": "/collections/nba"},
         ],
         "monitor": scanned,
+    }
+
+
+def skill_dispute_waiver(params: Dict[str, Any], tool: ToolFn, ctx: ToolContext) -> Dict[str, Any]:
+    limit = int(params.get("limit") or 40)
+    promoted = tool("promote_disputes", {"limit": limit})
+    drafts = tool("list_disputes", {"status": "draft", "limit": 30})
+    open_d = tool("list_disputes", {"status": "open", "limit": 30})
+    pending_w = tool("list_waivers", {"status": "pending_second_approval", "limit": 20})
+    proposed_w = tool("list_waivers", {"status": "proposed", "limit": 20})
+    insights = [
+        f"Promoted {len(promoted.get('items') or [])} keyword dispute cases",
+        f"Draft {len(drafts.get('items') or [])} · open {len(open_d.get('items') or [])}",
+        f"Waivers proposed {len(proposed_w.get('items') or [])} · awaiting 2nd SoD {len(pending_w.get('items') or [])}",
+    ]
+    proposed: List[Dict[str, Any]] = []
+    for d in (drafts.get("items") or open_d.get("items") or [])[:8]:
+        insights.append(
+            f"{d.get('id')} · {d.get('party')} · disputed {d.get('disputed_amt')} · {d.get('status')}"
+        )
+    for w in (list(pending_w.get("items") or []) + list(proposed_w.get("items") or []))[:6]:
+        proposed.append({
+            "title": f"SoD notify — waiver {w.get('id')}",
+            "description": "Waiver needs dual-role approval; never single-click post (BR-10).",
+            "tool": "notify",
+            "arguments": {
+                "type": "Waiver SoD",
+                "title": f"Waiver needs dual approval — {w.get('id')}",
+                "severity": "High",
+                "recipients": ["CFO", "Finance Controller", "Leasing Manager"],
+            },
+            "href": "/disputes",
+        })
+    return {
+        "brief": (
+            f"Dispute/Waiver: promoted {len(promoted.get('items') or [])}. "
+            f"{len(pending_w.get('items') or []) + len(proposed_w.get('items') or [])} waivers need SoD dual approval."
+        ),
+        "insights": insights[:14],
+        "proposed_actions": proposed[:8],
+        "links": [
+            {"label": "Disputes & Waivers", "path": "/disputes"},
+            {"label": "Audit Committee", "path": "/audit-committee"},
+        ],
+    }
+
+
+def skill_exit_fnf(params: Dict[str, Any], tool: ToolFn, ctx: ToolContext) -> Dict[str, Any]:
+    limit = int(params.get("limit") or 40)
+    promoted = tool("promote_exits", {"limit": limit})
+    listed = tool("list_exits", {"status": "open", "limit": 40})
+    incomplete = listed.get("incomplete") or []
+    insights = [
+        f"Promoted {len(promoted.get('items') or [])} exit / F&F cases with frozen dues_snapshot",
+        f"Open exits {len(listed.get('items') or [])} · checklist incomplete {len(incomplete)}",
+    ]
+    proposed: List[Dict[str, Any]] = []
+    for e in incomplete[:10]:
+        snap = e.get("dues_snapshot") or {}
+        done = sum(1 for v in (e.get("checklist") or {}).values() if v)
+        total_cl = len(e.get("checklist") or {})
+        insights.append(
+            f"{e.get('id')} · {e.get('party')} · snap nap {snap.get('net_after_provision')} · checklist {done}/{total_cl}"
+        )
+        proposed.append({
+            "title": f"Exit checklist incomplete — {e.get('id')}",
+            "description": "Close is blocked until all checklist items are complete (BR-11).",
+            "tool": "notify",
+            "arguments": {
+                "type": "Exit Checklist",
+                "title": f"Exit checklist incomplete — {e.get('party')}",
+                "severity": "High",
+                "recipients": ["Leasing Manager", "Finance Controller"],
+            },
+            "href": "/exits",
+        })
+    return {
+        "brief": (
+            f"Exit/F&F: promoted {len(promoted.get('items') or [])}. "
+            f"{len(incomplete)} open cases blocked on checklist — snapshot freeze enforced."
+        ),
+        "insights": insights[:14],
+        "proposed_actions": proposed[:8],
+        "links": [
+            {"label": "Exit / F&F cases", "path": "/exits"},
+            {"label": "Keyword F&F tracker", "path": "/fnf"},
+        ],
+    }
+
+
+def skill_litigation_mgmt(params: Dict[str, Any], tool: ToolFn, ctx: ToolContext) -> Dict[str, Any]:
+    limit = int(params.get("limit") or 40)
+    promoted = tool("promote_litigation", {"limit": limit})
+    drafts = tool("list_litigation_cases", {"status": "draft", "limit": 20})
+    active = tool("list_litigation_cases", {"status": "active", "limit": 20})
+    hearings = tool("list_hearings_due", {"days": 7})
+    insights = [
+        f"Promoted {len(promoted.get('items') or [])} litigation cases",
+        f"Draft {len(drafts.get('items') or [])} · active {len(active.get('items') or [])}",
+        f"Hearings within 7d: {len(hearings.get('items') or [])}",
+    ]
+    proposed: List[Dict[str, Any]] = []
+    for c in (list(drafts.get("items") or []) + list(active.get("items") or []))[:8]:
+        insights.append(
+            f"{c.get('id')} · {c.get('party')} · hearing {c.get('next_hearing')} · docs {len(c.get('documents') or [])}"
+        )
+    for h in (hearings.get("items") or [])[:8]:
+        proposed.append({
+            "title": f"Hearing ≤7d — {h.get('id')}",
+            "description": "Upcoming hearing requires HITL counsel/ops notify (BR-12).",
+            "tool": "notify",
+            "arguments": {
+                "type": "Hearing Alert",
+                "title": f"Hearing due — {h.get('party')} ({h.get('next_hearing')})",
+                "severity": "Critical",
+                "recipients": ["Legal Manager", "Group IA Head"],
+            },
+            "href": "/litigation/cases",
+        })
+    return {
+        "brief": (
+            f"Litigation: promoted {len(promoted.get('items') or [])}. "
+            f"{len(hearings.get('items') or [])} hearings ≤7d need HITL notify."
+        ),
+        "insights": insights[:14],
+        "proposed_actions": proposed[:10],
+        "links": [
+            {"label": "Litigation cases", "path": "/litigation/cases"},
+            {"label": "Keyword legal tracker", "path": "/litigation"},
+        ],
+    }
+
+
+def skill_lease_sd(params: Dict[str, Any], tool: ToolFn, ctx: ToolContext) -> Dict[str, Any]:
+    limit = int(params.get("limit") or 40)
+    over = tool("list_sd_overcoverage", {"limit": limit})
+    pending = tool("list_sd_adjustments", {"status": "proposed", "limit": 20})
+    awaiting = tool("list_sd_adjustments", {"status": "pending_second_approval", "limit": 20})
+    insights = [
+        f"{len(over.get('items') or [])} parties with SD > net_os (overcoverage)",
+        f"Adjustments proposed {len(pending.get('items') or [])} · awaiting 2nd SoD {len(awaiting.get('items') or [])}",
+    ]
+    proposed: List[Dict[str, Any]] = []
+    for row in (over.get("items") or [])[:12]:
+        insights.append(
+            f"{row.get('party')} · SD {row.get('security_deposit')} vs net_os {row.get('net_os')} · excess {row.get('excess')}"
+        )
+        proposed.append({
+            "title": f"HITL SD review — {row.get('party')}",
+            "description": "Propose adjustment only; never auto-post to ERP/ledger (BR-09).",
+            "tool": "notify",
+            "arguments": {
+                "type": "SD Review",
+                "title": f"SD overcoverage — {row.get('party')} (excess {row.get('excess')})",
+                "severity": "Medium",
+                "recipients": ["Finance Controller", "Leasing Manager"],
+            },
+            "href": "/security-deposit",
+        })
+    return {
+        "brief": (
+            f"Lease/SD: {len(over.get('items') or [])} overcoverage candidates. "
+            "Adjustments are HITL dual-approve and never mutate party SD in OneTouch."
+        ),
+        "insights": insights[:14],
+        "proposed_actions": proposed[:10],
+        "links": [
+            {"label": "Security Deposit", "path": "/security-deposit"},
+            {"label": "Agent Workbench", "path": "/agents?agent=lease_sd&section=remediation"},
+        ],
+    }
+
+
+def skill_provision(params: Dict[str, Any], tool: ToolFn, ctx: ToolContext) -> Dict[str, Any]:
+    limit = int(params.get("limit") or 40)
+    party_id = params.get("party_id")
+    args = {"limit": limit, "min_gap": float(params.get("min_gap") or 1)}
+    if party_id:
+        args["party_id"] = party_id
+    built = tool("recommend_provisions", args)
+    proposed_list = tool("list_provisions", {"status": "proposed", "limit": 30})
+    items = built.get("items") or []
+    insights = [
+        f"Generated {len(items)} provision recommendations (band engine; never auto-posts)",
+        f"Proposed on file: {len(proposed_list.get('items') or [])}",
+    ]
+    proposed: List[Dict[str, Any]] = []
+    for r in items[:10]:
+        insights.append(
+            f"{r.get('party')} · band {r.get('band')} · rec {r.get('recommended_pct'):.0%} "
+            f"amt {r.get('recommended_amt')} · gap {r.get('gap')}"
+        )
+        if (r.get("gap") or 0) > 0:
+            proposed.append({
+                "title": f"FIN review provision — {r.get('id')}",
+                "description": r.get("rationale") or "Provision gap recommendation",
+                "tool": "notify",
+                "arguments": {
+                    "type": "Provision Recommendation",
+                    "title": f"Provision gap {r.get('gap')} — {r.get('party')}",
+                    "severity": "High",
+                    "recipients": ["Finance Controller", "CFO"],
+                },
+                "href": "/provision",
+            })
+    return {
+        "brief": (
+            f"Provision agent: {len(items)} recommendations. "
+            "Approve in /provision — party.provision is never mutated automatically."
+        ),
+        "insights": insights[:14],
+        "proposed_actions": proposed[:8],
+        "links": [
+            {"label": "Provision recommendations", "path": "/provision"},
+            {"label": "Audit Committee", "path": "/audit-committee"},
+        ],
+    }
+
+
+def skill_forecast(params: Dict[str, Any], tool: ToolFn, ctx: ToolContext) -> Dict[str, Any]:
+    result = tool("run_forecast", {"as_of": params.get("as_of")} if params.get("as_of") else {})
+    forecast = result.get("forecast") or {}
+    scenarios = forecast.get("scenarios") or []
+    insights = [
+        f"Forecast {forecast.get('id')} · method {forecast.get('method')} · as_of {forecast.get('as_of')}",
+        forecast.get("backtest_note") or "No backtest",
+    ]
+    for s in scenarios:
+        insights.append(f"{s.get('name')}: expected cash {s.get('expected_cash')} (×{s.get('scalar')})")
+    for c in (forecast.get("top_components") or [])[:6]:
+        insights.append(
+            f"{c.get('party')} · {c.get('curve_key')} · base {c.get('base_expected')}"
+        )
+    return {
+        "brief": (
+            f"Cash recovery forecast complete — base {forecast.get('components_total')}. "
+            "Three scenarios available; backtest awaits recovery actuals."
+        ),
+        "insights": insights[:14],
+        "proposed_actions": [],
+        "links": [
+            {"label": "Forecast", "path": "/forecast"},
+            {"label": "CFO Command Center", "path": "/cfo"},
+        ],
+        "forecast": forecast,
+    }
+
+
+def skill_invoice_extract(params: Dict[str, Any], tool: ToolFn, ctx: ToolContext) -> Dict[str, Any]:
+    limit = int(params.get("limit") or 20)
+    extract_id = params.get("extract_id")
+    if extract_id:
+        one = tool("get_invoice_extract", {"extract_id": extract_id})
+        item = (one.get("items") or [None])[0]
+        if not item:
+            return {
+                "brief": f"Invoice extract {extract_id} not found.",
+                "insights": [],
+                "proposed_actions": [],
+                "links": [{"label": "Invoice Extract", "path": "/invoices"}],
+            }
+        fields = item.get("fields") or {}
+        insights = [
+            f"{item.get('id')} · status {item.get('status')} · source {item.get('extract_source')}",
+            f"Invoice {fields.get('invoice_number')} · total {fields.get('total_amount')} · "
+            f"tenant {fields.get('customer_tenant')}",
+            f"Confidence {fields.get('confidence_overall')}",
+        ]
+        proposed = []
+        if item.get("status") == "extracted":
+            proposed.append({
+                "title": f"Confirm extract {item.get('id')} on Invoice Extract",
+                "description": "HITL confirm posts into recon_invoices (never ERP)",
+                "tool": "notify",
+                "arguments": {
+                    "type": "Invoice Extract",
+                    "title": f"Confirm invoice {fields.get('invoice_number')}",
+                    "severity": "Medium",
+                    "recipients": ["Finance Controller"],
+                },
+                "href": "/invoices",
+            })
+        return {
+            "brief": f"Invoice extract {extract_id}: {item.get('status')}.",
+            "insights": insights,
+            "proposed_actions": proposed,
+            "links": [
+                {"label": "Invoice Extract", "path": "/invoices"},
+                {"label": "Payment Recon", "path": "/recon"},
+            ],
+            "extract": item,
+        }
+
+    listed = tool("list_invoice_extracts", {"status": "extracted", "limit": limit})
+    items = listed.get("items") or []
+    insights = [
+        f"Pending HITL extracts: {len(items)} (showing up to {limit})",
+        f"Total extracts on file: {listed.get('total')}",
+    ]
+    proposed: List[Dict[str, Any]] = []
+    for e in items[:8]:
+        fields = e.get("fields") or {}
+        conf = fields.get("confidence_overall") or 0
+        insights.append(
+            f"{e.get('id')} · {e.get('filename')} · inv {fields.get('invoice_number')} · "
+            f"amt {fields.get('total_amount')} · conf {conf} · {e.get('extract_source')}"
+        )
+        if conf < 0.5 or not fields.get("invoice_number") or fields.get("total_amount") is None:
+            proposed.append({
+                "title": f"Review low-confidence extract {e.get('id')}",
+                "description": "Edit fields then confirm into recon queue",
+                "tool": "notify",
+                "arguments": {
+                    "type": "Invoice Extract",
+                    "title": f"Review extract {e.get('filename')}",
+                    "severity": "High",
+                    "recipients": ["Finance Controller"],
+                },
+                "href": "/invoices",
+            })
+    return {
+        "brief": (
+            f"Invoice extract agent: {len(items)} pending confirmation. "
+            "Confirm on /invoices — never auto-posts ERP."
+        ),
+        "insights": insights[:14],
+        "proposed_actions": proposed[:8],
+        "links": [
+            {"label": "Invoice Extract", "path": "/invoices"},
+            {"label": "Payment Recon", "path": "/recon"},
+            {"label": "Agent Workbench", "path": "/agents?agent=invoice_extract&section=remediation"},
+        ],
     }

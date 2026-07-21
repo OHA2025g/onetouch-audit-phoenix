@@ -65,7 +65,7 @@ export default function NbaQueue() {
       />
 
       <p className="text-sm text-slate-600 max-w-3xl">
-        Deterministic policy picks action, owner, due date, channel, and template. Execute is HITL —
+        Deterministic policy picks action, owner, due date, channel, and template. Execute is HITL -
         posts a comment and may escalate, request evidence, or open a dunning draft.
       </p>
 
@@ -99,7 +99,7 @@ export default function NbaQueue() {
             {items.length === 0 ? (
               <tr>
                 <td colSpan={7} className="text-center py-8 mono text-[10px] uppercase text-slate-400">
-                  No recommendations — run batch
+                  No recommendations - run batch
                 </td>
               </tr>
             ) : (

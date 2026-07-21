@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, fmtINR } from "@/lib/api";
 import { Card, CardHeader, KpiTile, SectionHeader, RiskBadge, SeverityBadge, StatusPill, SLAIndicator } from "@/components/Atoms";
-import { Loading } from "@/pages/Cfo";
+import { Loading, LoadError } from "@/components/Loading";
 import { DataTable } from "@/components/DataTable";
 import { ArrowLeft, ChevronDown, ChevronRight, Bot } from "lucide-react";
 import FinancialBridgeView from "@/pages/kpi/FinancialBridgeView";
@@ -14,7 +14,7 @@ function formatCell(col, row) {
   const v = row[col.key];
   if (col.format === "inr") return fmtINR(v);
   if (typeof v === "boolean") return v ? "Yes" : "No";
-  return v ?? "—";
+  return v ?? "-";
 }
 
 function ArchetypeView({ data, onEntitySelect }) {
@@ -190,7 +190,7 @@ export default function KpiDrilldown() {
       {/* Archetype charts */}
       <ArchetypeView data={data} onEntitySelect={setEntity} />
 
-      {/* Methodology — collapsed by default */}
+      {/* Methodology - collapsed by default */}
       <Card>
         <button
           type="button"

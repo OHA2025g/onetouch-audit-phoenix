@@ -3,7 +3,7 @@ import { api, fmtINR } from "@/lib/api";
 import { entityName, entityFilterOptions } from "@/lib/entities";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { SectionHeader, Card, SeverityBadge, RiskBadge, StatusPill } from "@/components/Atoms";
-import { Loading } from "@/pages/Cfo";
+import { Loading, LoadError } from "@/components/Loading";
 import { DataTable } from "@/components/DataTable";
 
 export default function Exceptions() {

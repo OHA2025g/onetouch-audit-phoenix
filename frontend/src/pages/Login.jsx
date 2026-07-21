@@ -1,6 +1,7 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useAuth } from "../lib/auth";
 import { useNavigate } from "react-router-dom";
+import { api } from "../lib/api";
 
 const QUICK = [
   { email: "cfo@onetouch.audit", role: "CFO", name: "Marion Acheson" },
@@ -13,19 +14,28 @@ const QUICK = [
   { email: "admin@onetouch.audit", role: "Admin", name: "System Admin" },
 ];
 
+const DEMO_MODE = process.env.REACT_APP_DEMO_MODE === "1";
+
 export default function Login() {
-  const { login, loading } = useAuth();
+  const { login, demoLogin, loading } = useAuth();
   const nav = useNavigate();
   const [email, setEmail] = useState("cfo@onetouch.audit");
-  const [password, setPassword] = useState("demo123");
+  const [password, setPassword] = useState("");
   const [err, setErr] = useState("");
+  const [demoEnabled, setDemoEnabled] = useState(DEMO_MODE);
+  const [oidcEnabled, setOidcEnabled] = useState(false);
+
+  useEffect(() => {
+    api.get("/auth/demo-config").then((r) => setDemoEnabled(!!r.data?.demo_mode)).catch(() => {});
+    api.get("/auth/oidc/config").then((r) => setOidcEnabled(!!r.data?.oidc_enabled)).catch(() => {});
+  }, []);
 
   const submit = async (e) => {
     e.preventDefault(); setErr("");
     try {
       await login(email, password);
       nav("/workspace");
-    } catch (ex) { setErr("Invalid credentials. Try demo123."); }
+    } catch { setErr("Invalid credentials."); }
   };
 
   return (
@@ -39,12 +49,12 @@ export default function Login() {
             Receivables<br/>Assurance &<br/><span className="text-blue-700">Action</span> Command.
           </h1>
           <p className="text-slate-600 mt-6 max-w-md text-[15px] leading-relaxed">
-            CFO-grade exposure control tower. Continuous control testing, exception routing, SLA-bound remediation, AI evidence review and audit committee reporting — one workspace.
+            CFO-grade exposure control tower. Continuous control testing, exception routing, SLA-bound remediation, AI evidence review and audit committee reporting - one workspace.
           </p>
           <div className="mt-10 grid grid-cols-3 gap-6 max-w-md">
-            <Stat label="Total Exposure" value="₹179.95 Cr"/>
-            <Stat label=">360 days" value="₹46.64 Cr"/>
-            <Stat label="Considered parties" value="307"/>
+            <Stat label="Assurance scope" value="Receivables"/>
+            <Stat label="Control mode" value="Continuous"/>
+            <Stat label="Action posture" value="HITL"/>
           </div>
         </div>
         <div className="lg:col-span-2 p-10 lg:p-12 bg-white border-l border-slate-200">
@@ -60,21 +70,42 @@ export default function Login() {
             {err && <div className="mono text-[11px] text-red-600 uppercase">{err}</div>}
             <button data-testid="login-submit" disabled={loading} className="w-full bg-blue-700 hover:bg-blue-800 text-white text-sm py-2.5 mono uppercase tracking-wider">{loading ? "Signing in…" : "Sign in →"}</button>
           </form>
-          <div className="eyebrow mt-8 mb-2">Quick demo access</div>
-          <div className="grid grid-cols-2 gap-1.5">
-            {QUICK.map(q => (
-              <button
-                key={q.email}
-                data-testid={`quick-login-${q.role.replace(/\s+/g, '-').toLowerCase()}`}
-                onClick={async () => { await login(q.email, "demo123"); nav("/workspace"); }}
-                className="text-left border border-slate-200 px-3 py-2 hover:border-blue-700 hover:bg-blue-50/30"
+          {oidcEnabled && (
+            <div className="mt-4">
+              <div className="flex items-center gap-2 my-3">
+                <div className="flex-1 h-px bg-slate-200" />
+                <span className="mono text-[10px] uppercase text-slate-400">or</span>
+                <div className="flex-1 h-px bg-slate-200" />
+              </div>
+              <a
+                href="/api/auth/oidc/login"
+                data-testid="login-sso"
+                className="block w-full text-center border border-slate-300 hover:border-blue-700 hover:bg-blue-50/40 text-sm py-2.5 mono uppercase tracking-wider"
               >
-                <div className="mono text-[10px] uppercase text-slate-500">{q.role}</div>
-                <div className="text-xs mt-0.5">{q.name}</div>
-              </button>
-            ))}
-          </div>
-          <div className="mono text-[10px] text-slate-400 mt-6 uppercase">All demo users · password: demo123</div>
+                Sign in with SSO
+              </a>
+              <div className="mono text-[10px] text-slate-400 mt-2 uppercase">Keycloak OIDC · staging</div>
+            </div>
+          )}
+          {demoEnabled && (
+            <>
+              <div className="eyebrow mt-8 mb-2">Quick demo access</div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {QUICK.map(q => (
+                  <button
+                    key={q.email}
+                    data-testid={`quick-login-${q.role.replace(/\s+/g, '-').toLowerCase()}`}
+                    onClick={async () => { await demoLogin(q.email); nav("/workspace"); }}
+                    className="text-left border border-slate-200 px-3 py-2 hover:border-blue-700 hover:bg-blue-50/30"
+                  >
+                    <div className="mono text-[10px] uppercase text-slate-500">{q.role}</div>
+                    <div className="text-xs mt-0.5">{q.name}</div>
+                  </button>
+                ))}
+              </div>
+              <div className="mono text-[10px] text-slate-400 mt-6 uppercase">Demo mode - passwordless quick roles</div>
+            </>
+          )}
         </div>
       </div>
     </div>

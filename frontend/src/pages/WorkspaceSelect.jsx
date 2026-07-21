@@ -2,6 +2,7 @@ import React from "react";
 import { useNavigate } from "react-router-dom";
 import { GitBranch, FileText, Sparkles } from "lucide-react";
 import { useAuth } from "../lib/auth";
+import { setStoredWorkspace } from "../components/nav-config";
 
 function ReportingIcon({ className, strokeWidth }) {
   return (
@@ -36,8 +37,8 @@ const WORKSPACES = [
     description:
       "Generate intelligent insights, audit reports, committee packs, executive summaries, and data-driven narratives using AI-powered analysis.",
     tags: ["Narratives", "Dashboards", "Exports"],
-    cta: "Open AI Reporting →",
-    path: "/ai-narrative",
+    cta: "Open CFO Command Center →",
+    path: "/cfo",
     accent: {
       border: "border-t-emerald-600",
       blob: "bg-emerald-100/70",
@@ -60,7 +61,7 @@ export default function WorkspaceSelect() {
   const nav = useNavigate();
 
   const openWorkspace = (ws) => {
-    localStorage.setItem("ota_workspace", ws.id);
+    setStoredWorkspace(ws.id);
     nav(ws.path);
   };
 

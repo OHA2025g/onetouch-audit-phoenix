@@ -3,7 +3,7 @@ import { useParams, Link } from "react-router-dom";
 import { api, fmtINR } from "@/lib/api";
 import { entityName } from "@/lib/entities";
 import { SectionHeader, Card, CardHeader, SeverityBadge, RiskBadge, StatusPill } from "@/components/Atoms";
-import { Loading } from "@/pages/Cfo";
+import { Loading, LoadError } from "@/components/Loading";
 import { ArrowLeft } from "lucide-react";
 
 export default function ExceptionDetail() {
@@ -39,7 +39,7 @@ export default function ExceptionDetail() {
           <div className="p-5 space-y-3 text-sm">
             <div><div className="eyebrow mb-1">Recommended Department</div><div className="mono text-xs uppercase">{e.recommended_department}</div></div>
             <div><div className="eyebrow mb-1">Reason</div><div>{e.reason}</div></div>
-            <div><div className="eyebrow mb-1">IA Remark</div><div>{e.ia_remark || "—"}</div></div>
+            <div><div className="eyebrow mb-1">IA Remark</div><div>{e.ia_remark || "-"}</div></div>
             <div><div className="eyebrow mb-1">Evidence Required</div><div className="flex flex-wrap gap-1.5 mt-1">{e.evidence_required.map(t => <span key={t} className="mono text-[10px] uppercase px-2 py-0.5 bg-slate-100">{t}</span>)}</div></div>
           </div>
         </Card>

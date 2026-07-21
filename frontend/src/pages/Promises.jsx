@@ -77,7 +77,7 @@ export default function Promises() {
       />
 
       <p className="text-sm text-slate-600 max-w-3xl">
-        Capture PTPs from Task Detail. Monitor marks past-due open promises as broken — that count feeds
+        Capture PTPs from Task Detail. Monitor marks past-due open promises as broken - that count feeds
         priority scoring and NBA escalate rules.
       </p>
 
@@ -125,7 +125,7 @@ export default function Promises() {
             {items.length === 0 ? (
               <tr>
                 <td colSpan={7} className="text-center text-slate-400 mono text-[10px] uppercase py-8">
-                  No promises yet — capture from a task
+                  No promises yet - capture from a task
                 </td>
               </tr>
             ) : (
@@ -137,7 +137,7 @@ export default function Promises() {
                     <div className="mono text-[10px] uppercase text-slate-500">{p.entity}</div>
                   </td>
                   <td className="mono text-xs">{p.promised_date}</td>
-                  <td className="tabular-nums text-sm">{p.promised_amount != null ? fmtINR(p.promised_amount) : "—"}</td>
+                  <td className="tabular-nums text-sm">{p.promised_amount != null ? fmtINR(p.promised_amount) : "-"}</td>
                   <td>
                     <span className={`mono text-[10px] uppercase px-2 py-0.5 ${
                       p.status === "broken" ? "bg-red-50 text-red-700" :
@@ -146,7 +146,7 @@ export default function Promises() {
                     }`}>{p.status}</span>
                   </td>
                   <td>
-                    {p.task_id ? <Link to={`/tasks/${p.task_id}`} className="mono text-xs text-blue-700 hover:underline">{p.task_id}</Link> : "—"}
+                    {p.task_id ? <Link to={`/tasks/${p.task_id}`} className="mono text-xs text-blue-700 hover:underline">{p.task_id}</Link> : "-"}
                   </td>
                   <td className="text-right space-x-1 whitespace-nowrap">
                     {p.status === "open" && (

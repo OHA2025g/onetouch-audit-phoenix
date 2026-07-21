@@ -6,7 +6,7 @@ import { Play } from "lucide-react";
 import { toast } from "sonner";
 
 function fmt(n) {
-  if (n == null) return "—";
+  if (n == null) return "-";
   return `₹${Number(n).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
 }
 
@@ -44,7 +44,7 @@ export default function CollectionQueues() {
         goal: `Build ${horizon} top-15 collection queue`,
         params: { horizon, top_n: 15 },
       });
-      toast.success("Prioritisation agent run — refresh queue");
+      toast.success("Prioritisation agent run - refresh queue");
       load();
     } catch (e) {
       toast.error(e.response?.data?.detail || "Agent failed");
@@ -93,7 +93,7 @@ export default function CollectionQueues() {
 
       <Card className="p-4">
         {!queue ? (
-          <div className="text-sm text-slate-500 py-6">No queue yet — build one to rank open tasks by recovery priority.</div>
+          <div className="text-sm text-slate-500 py-6">No queue yet - build one to rank open tasks by recovery priority.</div>
         ) : (
           <>
             <div className="text-sm mb-3">

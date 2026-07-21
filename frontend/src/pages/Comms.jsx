@@ -63,7 +63,7 @@ export default function Comms() {
   const reject = async (id) => {
     try {
       await api.post(`/comms/${id}/reject`, { note: "Rejected from Comms UI" });
-      toast.message("Rejected — no outbound delivery");
+      toast.message("Rejected - no outbound delivery");
       setStatus("rejected");
       load();
     } catch (e) {
