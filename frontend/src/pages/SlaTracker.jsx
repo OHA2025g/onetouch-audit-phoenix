@@ -32,9 +32,9 @@ export default function SlaTracker() {
     <div data-testid="sla-tracker" className="space-y-6 fade-up">
       <SectionHeader eyebrow="Action Command Center" title="SLA Tracker" right={
         <div className="flex gap-2">
-          <button onClick={runWatcher} className="mono text-[11px] uppercase border border-slate-300 px-3 py-2 hover:border-blue-700 flex items-center gap-1" data-testid="sla-agent-watch"><Bot size={11}/> Agent watch</button>
-          <Link to="/agents?agent=sla_watch" className="mono text-[11px] uppercase border border-slate-300 px-3 py-2 hover:border-blue-700">Workbench</Link>
-          <button onClick={runMonitor} className="mono text-[11px] uppercase bg-blue-700 text-white px-3 py-2 hover:bg-blue-800 flex items-center gap-1" data-testid="sla-run-monitor"><Play size={11}/> Run SLA Monitor</button>
+          <button onClick={runWatcher} className="mono text-[11px] uppercase border border-border px-3 py-2 hover:border-primary flex items-center gap-1" data-testid="sla-agent-watch"><Bot size={11}/> Agent watch</button>
+          <Link to="/agents?agent=sla_watch" className="mono text-[11px] uppercase border border-border px-3 py-2 hover:border-primary">Workbench</Link>
+          <button onClick={runMonitor} className="mono text-[11px] uppercase bg-primary text-primary-foreground px-3 py-2 hover:brightness-110 flex items-center gap-1" data-testid="sla-run-monitor"><Play size={11}/> Run SLA Monitor</button>
         </div>
       }/>
       <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">

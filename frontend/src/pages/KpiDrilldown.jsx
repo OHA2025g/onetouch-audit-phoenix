@@ -29,7 +29,7 @@ function ArchetypeView({ data, onEntitySelect }) {
       return <WorkflowSlaView data={data} onEntitySelect={onEntitySelect} />;
     default:
       return (
-        <Card className="p-6 text-sm text-slate-600">
+        <Card className="p-6 text-sm text-muted-foreground">
           No archetype view for {data.archetype || "unknown"}.
         </Card>
       );
@@ -75,8 +75,8 @@ export default function KpiDrilldown() {
         if (c.key === "status") return <StatusPill status={row.status} />;
         if (c.key === "ia_remark_missing") {
           return row.ia_remark_missing
-            ? <span className="mono text-[10px] uppercase text-red-600">Missing</span>
-            : <span className="mono text-[10px] uppercase text-slate-400">OK</span>;
+            ? <span className="mono text-[10px] uppercase text-crit">Missing</span>
+            : <span className="mono text-[10px] uppercase text-muted-foreground">OK</span>;
         }
         if (c.key === "sla_consumed_pct") {
           return <SLAIndicator pct={row.sla_consumed_pct} escalation={row.escalation_level} />;
@@ -97,10 +97,10 @@ export default function KpiDrilldown() {
   if (error) {
     return (
       <div className="space-y-4 fade-up" data-testid="kpi-drill-error">
-        <Link to="/cfo" className="mono text-[11px] uppercase text-slate-500 flex items-center gap-1 hover:text-slate-900">
+        <Link to="/cfo" className="mono text-[11px] uppercase text-muted-foreground flex items-center gap-1 hover:text-ink">
           <ArrowLeft size={11} /> Back to CFO
         </Link>
-        <Card className="p-8 text-center text-red-700">{error}</Card>
+        <Card className="p-8 text-center text-crit">{error}</Card>
       </div>
     );
   }
@@ -111,7 +111,7 @@ export default function KpiDrilldown() {
   return (
     <div data-testid={`kpi-drill-${kpiKey}`} className="space-y-6 fade-up">
       <div>
-        <Link to="/cfo" className="mono text-[11px] uppercase text-slate-500 flex items-center gap-1 hover:text-slate-900 mb-3">
+        <Link to="/cfo" className="mono text-[11px] uppercase text-muted-foreground flex items-center gap-1 hover:text-ink mb-3">
           <ArrowLeft size={11} /> Back to CFO Command Center
         </Link>
         <SectionHeader
@@ -121,20 +121,20 @@ export default function KpiDrilldown() {
             <div className="flex items-center gap-2">
               <Link
                 to={`/agents?agent=investigate&kpi_key=${encodeURIComponent(kpiKey)}${entity ? `&entity=${encodeURIComponent(entity)}` : ""}`}
-                className="mono text-[10px] uppercase border border-slate-300 px-2.5 py-1.5 hover:border-blue-700 hover:text-blue-800 inline-flex items-center gap-1"
+                className="mono text-[10px] uppercase border border-border px-2.5 py-1.5 hover:border-primary hover:text-blue-800 inline-flex items-center gap-1"
                 data-testid="kpi-investigate-agent"
               >
                 <Bot size={11} /> Investigate
               </Link>
-              <span className="mono text-[11px] uppercase text-slate-500">{data.kpi_key}</span>
+              <span className="mono text-[11px] uppercase text-muted-foreground">{data.kpi_key}</span>
             </div>
           }
         />
         <div className="flex flex-wrap items-end gap-4 mt-2">
           <div className="text-4xl font-medium tracking-tight tabular-nums">{data.formatted_value}</div>
-          {data.subtitle && <div className="mono text-sm text-slate-500">{data.subtitle}</div>}
+          {data.subtitle && <div className="mono text-sm text-muted-foreground">{data.subtitle}</div>}
           {data.drivers?.total_matching != null && (
-            <div className="mono text-[11px] uppercase text-slate-500">
+            <div className="mono text-[11px] uppercase text-muted-foreground">
               {data.drivers.total_matching} contributing rows
               {entity ? " · filtered" : ""}
             </div>
@@ -145,11 +145,11 @@ export default function KpiDrilldown() {
       {/* Entity filter chips */}
       {entities.length > 0 && (
         <div className="flex flex-wrap gap-2 items-center" data-testid="kpi-entity-filters">
-          <span className="mono text-[10px] uppercase text-slate-500 mr-1">Entity</span>
+          <span className="mono text-[10px] uppercase text-muted-foreground mr-1">Entity</span>
           <button
             type="button"
             onClick={() => setEntity(null)}
-            className={`mono text-[10px] uppercase px-2.5 py-1 border ${!entity ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 hover:border-slate-500"}`}
+            className={`mono text-[10px] uppercase px-2.5 py-1 border ${!entity ? "border-primary bg-primary text-primary-foreground" : "border-border hover:border-primary/40"}`}
           >
             All
           </button>
@@ -158,7 +158,7 @@ export default function KpiDrilldown() {
               key={e.key}
               type="button"
               onClick={() => setEntity(e.key)}
-              className={`mono text-[10px] uppercase px-2.5 py-1 border ${entity === e.key ? "border-blue-700 bg-blue-50 text-blue-800" : "border-slate-300 hover:border-slate-500"}`}
+              className={`mono text-[10px] uppercase px-2.5 py-1 border ${entity === e.key ? "border-primary bg-primary/5 text-blue-800" : "border-border hover:border-primary/40"}`}
             >
               {(e.label || e.key).replace(/^(Phoenix |Palladium |The )/, "").slice(0, 18)}
             </button>
@@ -170,7 +170,7 @@ export default function KpiDrilldown() {
       {data.insight_bullets?.length > 0 && (
         <Card className="p-5">
           <div className="eyebrow mb-2">Key insights</div>
-          <ul className="space-y-1.5 text-sm text-slate-700 list-disc pl-4">
+          <ul className="space-y-1.5 text-sm text-foreground/80 list-disc pl-4">
             {data.insight_bullets.map((b) => (
               <li key={b}>{b}</li>
             ))}
@@ -205,16 +205,16 @@ export default function KpiDrilldown() {
           {methodOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
         </button>
         {methodOpen && (
-          <div className="px-5 pb-5 grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-slate-100 pt-4">
+          <div className="px-5 pb-5 grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-border pt-4">
             {[
               ["Excel / Source", data.methodology?.source],
               ["Fields used", data.methodology?.fields],
               ["Calculation", data.methodology?.formula],
               ["Meaning", data.methodology?.meaning],
             ].map(([label, value]) => (
-              <div key={label} className="border border-slate-100 px-4 py-3 bg-slate-50/40">
-                <div className="mono text-[10px] uppercase text-slate-500 mb-1">{label}</div>
-                <div className="text-sm text-slate-800 leading-relaxed">{value}</div>
+              <div key={label} className="border border-border px-4 py-3 bg-secondary/40">
+                <div className="mono text-[10px] uppercase text-muted-foreground mb-1">{label}</div>
+                <div className="text-sm text-foreground leading-relaxed">{value}</div>
               </div>
             ))}
           </div>
@@ -241,7 +241,7 @@ export default function KpiDrilldown() {
                     {(b.rows || []).slice(0, 20).map((r) => (
                       <tr
                         key={r.key}
-                        className={b.id === "by_entity" ? "cursor-pointer hover:bg-slate-50" : undefined}
+                        className={b.id === "by_entity" ? "cursor-pointer hover:bg-secondary/60" : undefined}
                         onClick={() => b.id === "by_entity" && setEntity(r.key)}
                       >
                         <td className="text-left font-medium">{r.label}</td>
@@ -266,7 +266,7 @@ export default function KpiDrilldown() {
           eyebrow="Contributors"
           title={`Top drivers · ${data.drivers?.row_type || "rows"}`}
           right={
-            <span className="mono text-[10px] uppercase text-slate-500">
+            <span className="mono text-[10px] uppercase text-muted-foreground">
               Showing {Math.min(data.drivers?.items?.length || 0, 100)} of {data.drivers?.total_matching ?? 0}
             </span>
           }
@@ -294,7 +294,7 @@ export default function KpiDrilldown() {
               <Link
                 key={l.path}
                 to={l.path}
-                className="mono text-[11px] uppercase border border-slate-300 px-3 py-2 hover:border-blue-700 hover:text-blue-700"
+                className="mono text-[11px] uppercase border border-border px-3 py-2 hover:border-primary hover:text-primary"
               >
                 {l.label} →
               </Link>

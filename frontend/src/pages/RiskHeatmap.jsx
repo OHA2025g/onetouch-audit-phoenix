@@ -30,16 +30,16 @@ export default function RiskHeatmap() {
       <SectionHeader
         eyebrow="Risk Intelligence"
         title="Risk Heatmap"
-        right={<span className="mono text-[11px] uppercase text-slate-500">Click cell / row / band to investigate</span>}
+        right={<span className="mono text-[11px] uppercase text-muted-foreground">Click cell / row / band to investigate</span>}
       />
       <Card className="px-5 py-3 border-dashed">
-        <p className="text-sm text-slate-600">
+        <p className="text-sm text-muted-foreground">
           Counts are parties in each risk band by entity. Click a non-zero cell for that intersection,
           an entity name for all bands at that property, or a band header for enterprise-wide concentration.
         </p>
       </Card>
       <Card>
-        <CardHeader eyebrow="Concentration" title="Entity × Risk Band" right={<span className="mono text-[10px] uppercase text-slate-500">Lower = Better</span>} />
+        <CardHeader eyebrow="Concentration" title="Entity × Risk Band" right={<span className="mono text-[10px] uppercase text-muted-foreground">Lower = Better</span>} />
         <div className="p-2">
           <RiskHeatmapGrid
             series={series}

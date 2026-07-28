@@ -4,44 +4,50 @@
 
 @layer base {
     :root {
-        --background: 0 0% 100%;
-        --foreground: 220 13% 13%;
-        --card: 0 0% 100%;
-        --card-foreground: 220 13% 13%;
-        --popover: 0 0% 100%;
-        --popover-foreground: 220 13% 13%;
-        --primary: 218 80% 36%;
-        --primary-foreground: 0 0% 100%;
-        --secondary: 220 15% 96%;
-        --secondary-foreground: 220 13% 13%;
-        --muted: 220 14% 96%;
-        --muted-foreground: 220 9% 46%;
-        --accent: 175 80% 40%;
+        /* Warm paper + deep ink-navy corporate command center */
+        --background: 40 20% 97%;
+        --foreground: 222 40% 12%;
+        --card: 40 30% 99%;
+        --card-foreground: 222 40% 12%;
+        --popover: 40 30% 99%;
+        --popover-foreground: 222 40% 12%;
+        --primary: 222 47% 22%;
+        --primary-foreground: 40 30% 98%;
+        --secondary: 40 14% 93%;
+        --secondary-foreground: 222 40% 12%;
+        --muted: 40 12% 93%;
+        --muted-foreground: 220 12% 42%;
+        --accent: 175 55% 36%;
         --accent-foreground: 0 0% 100%;
-        --destructive: 0 72% 51%;
+        --destructive: 0 72% 48%;
         --destructive-foreground: 0 0% 100%;
-        --border: 220 13% 91%;
-        --input: 220 13% 91%;
-        --ring: 218 80% 36%;
-        --radius: 0.25rem;
-        --grid-color: 220 13% 95%;
-        --ink: 220 13% 13%;
-        --paper: 0 0% 100%;
-        --crit: 0 72% 51%;
-        --warn: 36 96% 50%;
-        --good: 158 64% 40%;
-        --info: 218 80% 56%;
+        --border: 35 12% 86%;
+        --input: 35 12% 86%;
+        --ring: 222 47% 28%;
+        --radius: 0.3rem;
+        --grid-color: 35 14% 90%;
+        --ink: 222 40% 12%;
+        --paper: 40 30% 99%;
+        --crit: 0 72% 48%;
+        --warn: 36 92% 46%;
+        --good: 158 55% 36%;
+        --info: 210 70% 42%;
+        --chart-1: 222 47% 28%;
+        --chart-2: 175 55% 36%;
+        --chart-3: 36 92% 46%;
+        --chart-4: 158 55% 36%;
+        --chart-5: 0 72% 48%;
     }
 }
 
 body {
     margin: 0;
-    font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+    font-family: 'DM Sans', ui-sans-serif, system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     background-color: hsl(var(--background));
     color: hsl(var(--foreground));
-    font-feature-settings: "ss01", "cv01", "cv11";
+    font-feature-settings: "ss01", "cv01";
 }
 
 .font-mono, code, .mono {
@@ -52,35 +58,59 @@ body {
     font-feature-settings: "ss01";
 }
 
-/* Grid background */
+/* Legacy grid — prefer .bg-app for main chrome */
 .bg-grid {
+    background-color: hsl(var(--background));
     background-image:
-        linear-gradient(to right, hsl(var(--grid-color)) 1px, transparent 1px),
-        linear-gradient(to bottom, hsl(var(--grid-color)) 1px, transparent 1px);
-    background-size: 24px 24px;
+        linear-gradient(to right, hsl(var(--grid-color) / 0.7) 1px, transparent 1px),
+        linear-gradient(to bottom, hsl(var(--grid-color) / 0.7) 1px, transparent 1px);
+    background-size: 28px 28px;
 }
+
+/* Warm paper field with soft top wash */
+.bg-app {
+    background-color: hsl(var(--background));
+    background-image:
+        linear-gradient(180deg, hsl(40 25% 96% / 0.95) 0%, hsl(var(--background) / 0.4) 180px, transparent 320px),
+        linear-gradient(to right, hsl(var(--grid-color) / 0.55) 1px, transparent 1px),
+        linear-gradient(to bottom, hsl(var(--grid-color) / 0.55) 1px, transparent 1px);
+    background-size: auto, 28px 28px, 28px 28px;
+}
+
 .bg-dots {
-    background-image: radial-gradient(hsl(220 13% 88%) 1px, transparent 1px);
+    background-image: radial-gradient(hsl(35 12% 84%) 1px, transparent 1px);
     background-size: 16px 16px;
 }
 
-/* Numeric */
 .tabular-nums { font-variant-numeric: tabular-nums; }
 
-/* Status accent strip on KPI tiles */
-.kpi-strip { position: relative; }
+/* Status accent strip on KPI tiles — draw-in motion */
+.kpi-strip { position: relative; overflow: hidden; }
 .kpi-strip::before {
     content: '';
     position: absolute;
     left: 0; right: 0; top: 0;
     height: 3px;
     background: var(--strip-color, hsl(var(--info)));
+    transform-origin: left center;
+    animation: kpi-strip-in 0.45s ease-out;
 }
 
-/* Subtle hover for table rows */
-.row-hover:hover { background: hsl(220 14% 98%); }
+@keyframes kpi-strip-in {
+    from { transform: scaleX(0); opacity: 0.4; }
+    to { transform: scaleX(1); opacity: 1; }
+}
 
-/* Eyebrow label */
+.card-lift {
+    transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+.card-lift:hover {
+    border-color: hsl(var(--primary) / 0.28);
+    box-shadow: 0 4px 18px hsl(222 40% 12% / 0.06);
+}
+
+.row-hover:hover { background: hsl(40 18% 95%); }
+
 .eyebrow {
     font-family: 'JetBrains Mono', ui-monospace, monospace;
     text-transform: uppercase;
@@ -89,7 +119,6 @@ body {
     color: hsl(var(--muted-foreground));
 }
 
-/* Big headline */
 .h-hero {
     font-family: 'Instrument Serif', Georgia, serif;
     font-weight: 400;
@@ -97,12 +126,10 @@ body {
     line-height: 1;
 }
 
-/* Scrollbar */
 ::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-thumb { background: hsl(220 13% 85%); border-radius: 4px; }
+::-webkit-scrollbar-thumb { background: hsl(35 10% 78%); border-radius: 4px; }
 ::-webkit-scrollbar-track { background: transparent; }
 
-/* Animations */
 @keyframes pulse-soft {
     0%, 100% { opacity: 1; }
     50% { opacity: 0.5; }
@@ -115,24 +142,62 @@ body {
 }
 .fade-up { animation: fade-up 0.4s ease-out; }
 
-/* Crisp focus */
+@keyframes nav-rail-in {
+    from { transform: scaleY(0); opacity: 0; }
+    to { transform: scaleY(1); opacity: 1; }
+}
+.nav-active-rail {
+    position: relative;
+}
+.nav-active-rail::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 4px;
+    bottom: 4px;
+    width: 2px;
+    background: hsl(var(--primary));
+    border-radius: 1px;
+    transform-origin: center;
+    animation: nav-rail-in 0.22s ease-out;
+}
+
 *:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
 
-/* Tables */
 .tbl { border-collapse: collapse; width: 100%; }
-.tbl th { font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: 0.05em; text-transform: uppercase; color: hsl(var(--muted-foreground)); text-align: center; padding: 10px 12px; border-bottom: 1px solid hsl(var(--border)); font-weight: 500; }
+.tbl thead { background: hsl(40 16% 95%); }
+.tbl th {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: hsl(var(--muted-foreground));
+    text-align: center;
+    padding: 11px 12px;
+    border-bottom: 1px solid hsl(var(--border));
+    font-weight: 500;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: hsl(40 16% 95%);
+}
 .tbl th.text-left { text-align: left; }
 .tbl th.text-center { text-align: center; }
 .tbl th.text-right { text-align: right; }
 .tbl td.text-center { text-align: center; }
 .tbl td.text-left { text-align: left; }
 .tbl td.text-right { text-align: right; }
-.tbl td { padding: 12px; border-bottom: 1px solid hsl(220 13% 95%); font-size: 13px; vertical-align: top; text-align: center; }
-.tbl tr:hover td { background: hsl(220 14% 98%); }
+.tbl td {
+    padding: 12px;
+    border-bottom: 1px solid hsl(35 14% 92%);
+    font-size: 13px;
+    vertical-align: top;
+    text-align: center;
+}
+.tbl tr:hover td { background: hsl(40 18% 96%); }
 
-/* Heatmap cells */
-.heat-0 { background: hsl(150 60% 96%); color: hsl(150 60% 30%); }
-.heat-1 { background: hsl(40 95% 92%); color: hsl(30 80% 35%); }
-.heat-2 { background: hsl(20 90% 92%); color: hsl(15 75% 40%); }
-.heat-3 { background: hsl(0 80% 92%); color: hsl(0 70% 40%); }
-.heat-4 { background: hsl(0 75% 86%); color: hsl(0 70% 35%); }
+.heat-0 { background: hsl(150 45% 95%); color: hsl(150 45% 28%); }
+.heat-1 { background: hsl(40 85% 93%); color: hsl(30 70% 32%); }
+.heat-2 { background: hsl(20 80% 93%); color: hsl(15 65% 38%); }
+.heat-3 { background: hsl(0 70% 93%); color: hsl(0 60% 38%); }
+.heat-4 { background: hsl(0 65% 88%); color: hsl(0 60% 32%); }

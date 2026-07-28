@@ -58,7 +58,7 @@ export default function DqExceptions() {
             type="button"
             disabled={busy}
             onClick={runAudit}
-            className="mono text-[11px] uppercase bg-slate-900 text-white px-3 py-2 inline-flex items-center gap-1"
+            className="mono text-[11px] uppercase bg-primary text-primary-foreground px-3 py-2 inline-flex items-center gap-1"
           >
             <RefreshCw size={12} /> {busy ? "Auditing…" : "Re-run audit"}
           </button>
@@ -69,12 +69,12 @@ export default function DqExceptions() {
         <Card className="p-4 flex flex-wrap gap-4 items-center justify-between">
           <div>
             <div className="text-sm font-medium">Gate · {gate.status}</div>
-            <div className="text-xs text-slate-600">
+            <div className="text-xs text-muted-foreground">
               Critical {gate.critical} · Warn {gate.warn} · Info {gate.info}
               {gate.blocked ? " · BLOCKED for write-agents" : ""}
             </div>
           </div>
-          <Link to="/workflow#controls" className="mono text-[10px] uppercase text-blue-700">
+          <Link to="/workflow#controls" className="mono text-[10px] uppercase text-primary">
             Workflow Controls →
           </Link>
         </Card>
@@ -86,7 +86,7 @@ export default function DqExceptions() {
             key={s || "all"}
             type="button"
             onClick={() => setSeverity(s)}
-            className={`mono text-[10px] uppercase px-2 py-1 border ${severity === s ? "border-slate-900 bg-slate-50" : "border-slate-200"}`}
+            className={`mono text-[10px] uppercase px-2 py-1 border ${severity === s ? "border-primary bg-secondary/60" : "border-border"}`}
           >
             {s || "all"}
           </button>
@@ -95,7 +95,7 @@ export default function DqExceptions() {
 
       <Card className="overflow-hidden">
         <table className="w-full text-sm">
-          <thead className="bg-slate-50 mono text-[10px] uppercase text-slate-500">
+          <thead className="bg-secondary/60 mono text-[10px] uppercase text-muted-foreground">
             <tr>
               <th className="text-left px-3 py-2">Severity</th>
               <th className="text-left px-3 py-2">Code</th>
@@ -104,7 +104,7 @@ export default function DqExceptions() {
               <th className="text-left px-3 py-2">Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-border">
             {items.map((e) => (
               <tr key={e.id} data-testid={`dq-row-${e.id}`}>
                 <td className="px-3 py-2">
@@ -114,14 +114,14 @@ export default function DqExceptions() {
                 <td className="px-3 py-2 mono text-[11px]">{e.code}</td>
                 <td className="px-3 py-2">
                   {e.party_id ? (
-                    <Link to={`/parties/${e.party_id}`} className="text-blue-700 hover:underline">
+                    <Link to={`/parties/${e.party_id}`} className="text-primary hover:underline">
                       {e.party || e.party_id}
                     </Link>
                   ) : (
                     e.party || "-"
                   )}
                 </td>
-                <td className="px-3 py-2 text-slate-600 text-xs">{e.message}</td>
+                <td className="px-3 py-2 text-muted-foreground text-xs">{e.message}</td>
                 <td className="px-3 py-2 space-x-1">
                   <button type="button" className="mono text-[9px] uppercase border px-1.5 py-0.5" onClick={() => resolve(e.id, "resolved")}>
                     Resolve
@@ -134,7 +134,7 @@ export default function DqExceptions() {
             ))}
             {!items.length && (
               <tr>
-                <td colSpan={5} className="px-3 py-8 text-center text-slate-500 text-sm">
+                <td colSpan={5} className="px-3 py-8 text-center text-muted-foreground text-sm">
                   No open DQ exceptions for this filter.
                 </td>
               </tr>

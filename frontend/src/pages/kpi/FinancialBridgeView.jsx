@@ -18,9 +18,9 @@ export default function FinancialBridgeView({ data, onEntitySelect }) {
           <CardHeader eyebrow="Reconciliation" title={recon.headline || "Bridge"} />
           <div className="p-5 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
             {recon.lines.map((line) => (
-              <div key={line.label} className="border border-slate-100 bg-slate-50/50 px-3 py-2">
-                <div className="mono text-[10px] uppercase text-slate-500">{line.label}</div>
-                <div className={`text-sm tabular-nums font-medium ${line.value < 0 ? "text-amber-700" : "text-slate-900"}`}>
+              <div key={line.label} className="border border-border bg-secondary/50 px-3 py-2">
+                <div className="mono text-[10px] uppercase text-muted-foreground">{line.label}</div>
+                <div className={`text-sm tabular-nums font-medium ${line.value < 0 ? "text-warn" : "text-ink"}`}>
                   {fmtINR(Math.abs(line.value))}
                   {line.signed === "minus" ? " −" : ""}
                 </div>

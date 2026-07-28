@@ -2,6 +2,9 @@ import React from "react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from "recharts";
 import { fmtINR } from "@/lib/api";
 
+const TICK = { fontSize: 10, fill: "hsl(var(--muted-foreground))" };
+const GRID = "hsl(var(--border))";
+
 export function EntityHBar({ series = [], height = 300, valueIsMoney = true, onBarClick, secondaryKey }) {
   const data = series.map((s) => ({
     ...s,
@@ -11,13 +14,13 @@ export function EntityHBar({ series = [], height = 300, valueIsMoney = true, onB
   return (
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={data} layout="vertical" margin={{ top: 4, right: 16, bottom: 4, left: 8 }}>
-        <CartesianGrid strokeDasharray="2 2" stroke="#eee" horizontal={false} />
+        <CartesianGrid strokeDasharray="2 2" stroke={GRID} horizontal={false} />
         <XAxis
           type="number"
-          tick={{ fontSize: 10, fill: "#64748b" }}
+          tick={TICK}
           tickFormatter={(v) => (valueIsMoney && v >= 1000 ? `${(v / 1e7).toFixed(1)}Cr` : v)}
         />
-        <YAxis type="category" dataKey="label" width={100} tick={{ fontSize: 10, fill: "#64748b" }} />
+        <YAxis type="category" dataKey="label" width={100} tick={TICK} />
         <Tooltip
           formatter={(v, name) => {
             if (name === "value") return [valueIsMoney && v >= 1000 ? fmtINR(v) : v, "Value"];
@@ -33,7 +36,7 @@ export function EntityHBar({ series = [], height = 300, valueIsMoney = true, onB
           onClick={(d) => onBarClick?.(d)}
         >
           {data.map((d, i) => (
-            <Cell key={d.key || i} fill={i < 3 ? "#dc2626" : "#1d4ed8"} />
+            <Cell key={d.key || i} fill={i < 3 ? "hsl(var(--crit))" : "hsl(var(--chart-1))"} />
           ))}
         </Bar>
       </BarChart>

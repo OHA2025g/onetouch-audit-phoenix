@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState } from "react";
 import { api } from "./api";
+import { clearCfoInsightsCache } from "./cfoInsightsCache";
 
 const AuthCtx = createContext(null);
 
@@ -50,6 +51,7 @@ export function AuthProvider({ children }) {
   const logout = () => {
     localStorage.removeItem("ota_token");
     localStorage.removeItem("ota_user");
+    clearCfoInsightsCache();
     setUser(null);
   };
 

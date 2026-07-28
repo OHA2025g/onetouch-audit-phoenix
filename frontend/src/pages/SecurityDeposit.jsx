@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, fmtINR } from "@/lib/api";
 import { entityName } from "@/lib/entities";
-import { SectionHeader, Card } from "@/components/Atoms";
+import { SectionHeader, Card, EmptyState } from "@/components/Atoms";
 import { Loading, LoadError } from "@/components/Loading";
 import { DataTable } from "@/components/DataTable";
 import { toast } from "sonner";
@@ -83,20 +83,20 @@ export default function SecurityDeposit() {
         eyebrow="Phase 3 · Lease / SD"
         title="Security Deposit Review"
         right={
-          <Link to="/agents?agent=lease_sd&section=remediation" className="mono text-[11px] uppercase border border-slate-300 px-3 py-2">
+          <Link to="/agents?agent=lease_sd&section=remediation" className="mono text-[11px] uppercase border border-border px-3 py-2">
             Agent
           </Link>
         }
       />
 
-      <p className="text-sm text-slate-600 max-w-3xl">
+      <p className="text-sm text-muted-foreground max-w-3xl">
         Overcoverage (SD &gt; net OS) candidates for HITL adjustment. Approvals never mutate party SD in OneTouch -
         apply in ERP/ledger outside the product.
       </p>
 
       <Card className="p-4 space-y-3" data-testid="sd-lease-parse">
-        <div className="mono text-[10px] uppercase text-slate-500">Lease text assist (regex · not OCR/DMS)</div>
-        <p className="text-xs text-slate-600">
+        <div className="mono text-[10px] uppercase text-muted-foreground">Lease text assist (regex · not OCR/DMS)</div>
+        <p className="text-xs text-muted-foreground">
           Paste lease clauses to extract SD / tenure / forfeiture signals until document store is connected.
         </p>
         <select
@@ -119,14 +119,14 @@ export default function SecurityDeposit() {
           Parse clauses
         </button>
         {leaseResult && (
-          <pre className="text-xs bg-slate-50 border p-3 overflow-auto max-h-48">
+          <pre className="text-xs bg-secondary/60 border p-3 overflow-auto max-h-48">
             {JSON.stringify(leaseResult.parse || leaseResult, null, 2)}
           </pre>
         )}
       </Card>
 
       <Card className="p-4" data-testid="sd-overcoverage">
-        <div className="mono text-[10px] uppercase text-slate-500 mb-3">
+        <div className="mono text-[10px] uppercase text-muted-foreground mb-3">
           SD &gt; net OS ({over.length})
         </div>
         <table className="tbl w-full">
@@ -149,7 +149,7 @@ export default function SecurityDeposit() {
                 </td>
                 <td className="text-right">{fmtINR(row.security_deposit)}</td>
                 <td className="text-right">{fmtINR(row.net_os)}</td>
-                <td className="text-right text-amber-700">{fmtINR(row.excess)}</td>
+                <td className="text-right text-warn">{fmtINR(row.excess)}</td>
                 <td>
                   <button type="button" onClick={() => propose(row)} className="mono text-[10px] uppercase border px-2 py-1">
                     Propose adjust
@@ -159,7 +159,7 @@ export default function SecurityDeposit() {
             ))}
             {!over.length && (
               <tr>
-                <td colSpan={5} className="text-sm text-slate-500 p-3">No overcoverage parties in current book.</td>
+                <td colSpan={5} className="text-sm text-muted-foreground p-3">No overcoverage parties in current book.</td>
               </tr>
             )}
           </tbody>
@@ -167,7 +167,7 @@ export default function SecurityDeposit() {
       </Card>
 
       <Card className="p-4">
-        <div className="mono text-[10px] uppercase text-slate-500 mb-3">Adjustment proposals (HITL, no auto-post)</div>
+        <div className="mono text-[10px] uppercase text-muted-foreground mb-3">Adjustment proposals (HITL, no auto-post)</div>
         <table className="tbl w-full">
           <thead>
             <tr>
@@ -198,7 +198,13 @@ export default function SecurityDeposit() {
             ))}
             {!adjustments.length && (
               <tr>
-                <td colSpan={6} className="text-sm text-slate-500 p-3">No adjustments proposed yet.</td>
+                <td colSpan={6} className="p-0">
+                  <EmptyState
+                    title="No adjustments proposed yet"
+                    hint="Pick an overcoverage candidate above and propose an adjustment for SoD approval."
+                    className="py-6"
+                  />
+                </td>
               </tr>
             )}
           </tbody>
@@ -206,14 +212,14 @@ export default function SecurityDeposit() {
       </Card>
 
       <Card className="p-5">
-        <div className="mono text-[10px] uppercase text-slate-500 mb-3">Full SD register</div>
+        <div className="mono text-[10px] uppercase text-muted-foreground mb-3">Full SD register</div>
         <DataTable
           testidPrefix="sd"
           rows={filtered.map((p) => ({ ...p, sd_coverage: (p.security_deposit / Math.max(1, p.total)) * 100 }))}
           searchKeys={["party", "entity"]}
           columns={[
             { key: "party", label: "Party", render: (r) => <span className="font-medium">{r.party}</span>, sortable: true },
-            { key: "entity", label: "Entity", render: (r) => <span className="text-sm text-slate-700">{entityName(r)}</span> },
+            { key: "entity", label: "Entity", render: (r) => <span className="text-sm text-foreground/80">{entityName(r)}</span> },
             { key: "total", label: "Total", align: "right", render: (r) => fmtINR(r.total), sortable: true },
             { key: "security_deposit", label: "SD", align: "right", render: (r) => fmtINR(r.security_deposit), sortable: true },
             {
@@ -221,7 +227,7 @@ export default function SecurityDeposit() {
               label: "SD Coverage %",
               align: "right",
               render: (r) => (
-                <span className={r.sd_coverage < 20 ? "text-red-600 font-medium" : "text-slate-700"}>
+                <span className={r.sd_coverage < 20 ? "text-crit font-medium" : "text-foreground/80"}>
                   {r.sd_coverage.toFixed(1)}%
                 </span>
               ),

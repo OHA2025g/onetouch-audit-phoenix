@@ -19,7 +19,7 @@ export default function ControlRuns() {
   return (
     <div data-testid="control-runs" className="space-y-6 fade-up">
       <SectionHeader eyebrow="Controls" title="Control Runs" right={
-        <button onClick={run} className="mono text-[11px] uppercase bg-blue-700 text-white px-3 py-2 hover:bg-blue-800 flex items-center gap-1" data-testid="ctrl-runs-run"><Play size={11}/> Run All Now</button>
+        <button onClick={run} className="mono text-[11px] uppercase bg-primary text-primary-foreground px-3 py-2 hover:brightness-110 flex items-center gap-1" data-testid="ctrl-runs-run"><Play size={11}/> Run All Now</button>
       }/>
       <Card className="p-5">
         <DataTable testidPrefix="runs" rows={items} searchKeys={["control_id","week"]}
@@ -27,9 +27,9 @@ export default function ControlRuns() {
             { key: "control_id", label: "Control", render: r => <span className="mono text-[11px] font-medium">{r.control_id}</span> },
             { key: "week", label: "Run Week", render: r => <span className="mono text-[11px] uppercase">{r.week}</span> },
             { key: "tested", label: "Tested", align: "right" },
-            { key: "passed", label: "Passed", align: "right", render: r => <span className="text-emerald-700">{r.passed}</span> },
-            { key: "failed", label: "Failed", align: "right", render: r => <span className="text-red-600 font-medium">{r.failed}</span>, sortable: true },
-            { key: "run_at", label: "Run At", render: r => <span className="mono text-[10px] text-slate-500">{new Date(r.run_at).toLocaleString("en-IN")}</span> },
+            { key: "passed", label: "Passed", align: "right", render: r => <span className="text-good">{r.passed}</span> },
+            { key: "failed", label: "Failed", align: "right", render: r => <span className="text-crit font-medium">{r.failed}</span>, sortable: true },
+            { key: "run_at", label: "Run At", render: r => <span className="mono text-[10px] text-muted-foreground">{new Date(r.run_at).toLocaleString("en-IN")}</span> },
           ]}
           initialSort={{ key: "failed", dir: "desc" }}
         />

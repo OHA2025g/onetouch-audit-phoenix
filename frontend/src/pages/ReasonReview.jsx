@@ -81,14 +81,14 @@ export default function ReasonReview() {
         title="Reason review queue"
         right={
           <div className="flex gap-2">
-            <Link to="/agents?agent=reason_intelligence&section=evidence" className="mono text-[11px] uppercase border border-slate-300 px-3 py-2">
+            <Link to="/agents?agent=reason_intelligence&section=evidence" className="mono text-[11px] uppercase border border-border px-3 py-2">
               Agent
             </Link>
             <button
               type="button"
               disabled={busy}
               onClick={classify}
-              className="mono text-[11px] uppercase bg-slate-900 text-white px-3 py-2 inline-flex items-center gap-1"
+              className="mono text-[11px] uppercase bg-primary text-primary-foreground px-3 py-2 inline-flex items-center gap-1"
             >
               <Sparkles size={12} /> {busy ? "Classifying…" : "Classify batch"}
             </button>
@@ -96,7 +96,7 @@ export default function ReasonReview() {
         }
       />
 
-      <p className="text-sm text-slate-600 max-w-3xl">
+      <p className="text-sm text-muted-foreground max-w-3xl">
         Review structured reason codes proposed from IA remarks / outstanding reasons. Accept writes the
         reason onto the party register with an audit trail. Low-confidence items stay in Needs review.
       </p>
@@ -113,20 +113,20 @@ export default function ReasonReview() {
             type="button"
             onClick={() => setStatus(t.id)}
             className={`mono text-[10px] uppercase px-2.5 py-1 border ${
-              status === t.id ? "border-slate-900 bg-slate-50" : "border-slate-200"
+              status === t.id ? "border-primary bg-secondary/60" : "border-border"
             }`}
           >
             {t.label}
           </button>
         ))}
-        <button type="button" onClick={load} className="mono text-[10px] uppercase text-slate-500 inline-flex items-center gap-1 ml-auto">
+        <button type="button" onClick={load} className="mono text-[10px] uppercase text-muted-foreground inline-flex items-center gap-1 ml-auto">
           <RefreshCw size={11} /> Refresh
         </button>
       </div>
 
       <Card className="overflow-hidden">
         <table className="w-full text-sm">
-          <thead className="bg-slate-50 mono text-[10px] uppercase text-slate-500">
+          <thead className="bg-secondary/60 mono text-[10px] uppercase text-muted-foreground">
             <tr>
               <th className="text-left px-3 py-2">Party</th>
               <th className="text-left px-3 py-2">Confidence</th>
@@ -135,31 +135,31 @@ export default function ReasonReview() {
               <th className="text-left px-3 py-2">Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-border">
             {items.map((rec) => {
               const e = edits[rec.id] || {};
               const decidable = rec.status === "needs_review" || rec.status === "proposed";
               return (
                 <tr key={rec.id} data-testid={`reason-row-${rec.id}`}>
                   <td className="px-3 py-2 align-top">
-                    <Link to={`/parties/${rec.party_id}`} className="text-blue-700 hover:underline font-medium">
+                    <Link to={`/parties/${rec.party_id}`} className="text-primary hover:underline font-medium">
                       {rec.party}
                     </Link>
-                    <div className="mono text-[9px] text-slate-400">{rec.entity}</div>
+                    <div className="mono text-[9px] text-muted-foreground">{rec.entity}</div>
                     {rec.source_reason && (
-                      <div className="text-[11px] text-slate-500 mt-1 max-w-xs truncate" title={rec.source_reason}>
+                      <div className="text-[11px] text-muted-foreground mt-1 max-w-xs truncate" title={rec.source_reason}>
                         Was: {rec.source_reason}
                       </div>
                     )}
                   </td>
                   <td className="px-3 py-2 align-top mono text-[11px]">
                     {Math.round((rec.confidence || 0) * 100)}%
-                    <div className="text-[9px] uppercase text-slate-400">{rec.status}</div>
+                    <div className="text-[9px] uppercase text-muted-foreground">{rec.status}</div>
                   </td>
                   <td className="px-3 py-2 align-top">
                     {decidable ? (
                       <select
-                        className="border border-slate-300 text-xs p-1 w-full max-w-[140px]"
+                        className="border border-border text-xs p-1 w-full max-w-[140px]"
                         value={e.code || rec.code}
                         onChange={(ev) => setEdit(rec.id, { code: ev.target.value })}
                       >
@@ -174,12 +174,12 @@ export default function ReasonReview() {
                   <td className="px-3 py-2 align-top">
                     {decidable ? (
                       <textarea
-                        className="border border-slate-300 text-xs p-1.5 w-full min-h-[56px]"
+                        className="border border-border text-xs p-1.5 w-full min-h-[56px]"
                         value={e.reason != null ? e.reason : rec.proposed_reason}
                         onChange={(ev) => setEdit(rec.id, { reason: ev.target.value })}
                       />
                     ) : (
-                      <span className="text-xs text-slate-700">{rec.proposed_reason}</span>
+                      <span className="text-xs text-foreground/80">{rec.proposed_reason}</span>
                     )}
                   </td>
                   <td className="px-3 py-2 align-top whitespace-nowrap">
@@ -195,13 +195,13 @@ export default function ReasonReview() {
                         <button
                           type="button"
                           onClick={() => reject(rec)}
-                          className="mono text-[9px] uppercase border border-slate-300 px-2 py-1 inline-flex items-center gap-1"
+                          className="mono text-[9px] uppercase border border-border px-2 py-1 inline-flex items-center gap-1"
                         >
                           <XCircle size={10} /> Reject
                         </button>
                       </div>
                     ) : (
-                      <span className="mono text-[9px] uppercase text-slate-400">
+                      <span className="mono text-[9px] uppercase text-muted-foreground">
                         {rec.reviewed_by || "-"}
                       </span>
                     )}
@@ -211,7 +211,7 @@ export default function ReasonReview() {
             })}
             {!items.length && (
               <tr>
-                <td colSpan={5} className="px-3 py-10 text-center text-slate-500 text-sm">
+                <td colSpan={5} className="px-3 py-10 text-center text-muted-foreground text-sm">
                   No items in this queue. Run Classify batch or the Reason Intelligence agent.
                 </td>
               </tr>

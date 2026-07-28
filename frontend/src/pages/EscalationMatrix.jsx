@@ -15,7 +15,7 @@ export default function EscalationMatrix() {
           <thead><tr><th>Level</th><th>Threshold</th><th>Recipients</th></tr></thead>
           <tbody>{d.matrix.map(m => (
             <tr key={m.level}><td className="mono text-[11px] uppercase font-medium">{m.level}</td><td className="mono">{m.threshold}%</td>
-              <td><div className="flex flex-wrap gap-1.5">{m.recipients.map(r => <span key={r} className="mono text-[10px] uppercase px-2 py-0.5 bg-slate-100">{r}</span>)}</div></td></tr>
+              <td><div className="flex flex-wrap gap-1.5">{m.recipients.map(r => <span key={r} className="mono text-[10px] uppercase px-2 py-0.5 bg-secondary">{r}</span>)}</div></td></tr>
           ))}</tbody>
         </table>
       </Card>

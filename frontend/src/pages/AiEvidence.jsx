@@ -46,35 +46,35 @@ export default function AiEvidence() {
         title="AI Evidence Validation Playground"
         right={
           <div className="flex gap-2">
-            <button onClick={runPackAgent} disabled={loading} className="mono text-[11px] uppercase border border-slate-300 px-3 py-2 flex items-center gap-1" data-testid="evidence-pack-agent">
+            <button onClick={runPackAgent} disabled={loading} className="mono text-[11px] uppercase border border-border px-3 py-2 flex items-center gap-1" data-testid="evidence-pack-agent">
               <Bot size={11}/> Pack agent
             </button>
-            <Link to="/agents?agent=evidence" className="mono text-[11px] uppercase border border-slate-300 px-3 py-2">Workbench</Link>
+            <Link to="/agents?agent=evidence" className="mono text-[11px] uppercase border border-border px-3 py-2">Workbench</Link>
           </div>
         }
       />
       {agentRun && (
         <Card className="p-5 space-y-2">
           <div className="text-sm font-medium">{agentRun.brief}</div>
-          <ul className="list-disc pl-4 text-sm text-slate-700">
+          <ul className="list-disc pl-4 text-sm text-foreground/80">
             {(agentRun.insights || []).map((i) => <li key={i}>{i}</li>)}
           </ul>
-          <div className="mono text-[10px] text-slate-500">
+          <div className="mono text-[10px] text-muted-foreground">
             {(agentRun.proposed_actions || []).length} proposed actions · approve in Workbench / Approval Queue
           </div>
         </Card>
       )}
       <Card className="p-5 space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <Field label="Document name"><input value={doc.name} onChange={e => setDoc({...doc, name: e.target.value})} className="w-full border border-slate-200 px-2 py-1.5 text-sm" data-testid="ai-ev-name"/></Field>
+          <Field label="Document name"><input value={doc.name} onChange={e => setDoc({...doc, name: e.target.value})} className="w-full border border-border px-2 py-1.5 text-sm" data-testid="ai-ev-name"/></Field>
           <Field label="Document type">
-            <select value={doc.doc_type} onChange={e => setDoc({...doc, doc_type: e.target.value})} className="w-full border border-slate-200 px-2 py-1.5 text-sm mono uppercase" data-testid="ai-ev-type">
+            <select value={doc.doc_type} onChange={e => setDoc({...doc, doc_type: e.target.value})} className="w-full border border-border px-2 py-1.5 text-sm mono uppercase" data-testid="ai-ev-type">
               {["Legal notice","Case file","F&F working","Settlement approval","Ledger reconciliation","Email trail","Call log","Provision working","Waiver approval"].map(o => <option key={o}>{o}</option>)}
             </select>
           </Field>
         </div>
-        <Field label="Note / claim"><textarea value={doc.note} onChange={e => setDoc({...doc, note: e.target.value})} rows={2} className="w-full border border-slate-200 px-2 py-1.5 text-sm"/></Field>
-        <button onClick={run} disabled={loading} className="mono text-[11px] uppercase bg-blue-700 text-white px-3 py-2 hover:bg-blue-800 flex items-center gap-1" data-testid="ai-ev-run">
+        <Field label="Note / claim"><textarea value={doc.note} onChange={e => setDoc({...doc, note: e.target.value})} rows={2} className="w-full border border-border px-2 py-1.5 text-sm"/></Field>
+        <button onClick={run} disabled={loading} className="mono text-[11px] uppercase bg-primary text-primary-foreground px-3 py-2 hover:brightness-110 flex items-center gap-1" data-testid="ai-ev-run">
           <Sparkles size={11}/> {loading ? "Reviewing…" : "Run Mistral Review"}
         </button>
       </Card>

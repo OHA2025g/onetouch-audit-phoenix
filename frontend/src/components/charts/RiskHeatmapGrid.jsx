@@ -31,7 +31,7 @@ export function RiskHeatmapGrid({
                 {interactive && onBandClick ? (
                   <button
                     type="button"
-                    className="mono text-[10px] uppercase tracking-wide hover:text-blue-700 hover:underline"
+                    className="mono text-[10px] uppercase tracking-wide hover:text-primary hover:underline"
                     onClick={() => onBandClick(b)}
                     data-testid={`heatmap-band-${b.replace(/\s+/g, "-").toLowerCase()}`}
                   >
@@ -55,7 +55,7 @@ export function RiskHeatmapGrid({
                   {interactive && onEntityClick ? (
                     <button
                       type="button"
-                      className="text-left hover:text-blue-700 hover:underline"
+                      className="text-left hover:text-primary hover:underline"
                       onClick={() => onEntityClick(entityKey)}
                       data-testid={`heatmap-entity-${entityKey}`}
                     >
@@ -74,14 +74,14 @@ export function RiskHeatmapGrid({
                       {clickable ? (
                         <button
                           type="button"
-                          className={`inline-block ${pad} mono text-[11px] ${heatClass} cursor-pointer hover:ring-1 hover:ring-slate-400`}
+                          className={`inline-block ${pad} mono text-[11px] ${heatClass} cursor-pointer hover:ring-1 hover:ring-primary/40`}
                           onClick={() => onCellClick(entityKey, b)}
                           data-testid={`heatmap-cell-${entityKey}-${b.replace(/\s+/g, "-").toLowerCase()}`}
                         >
                           {v}
                         </button>
                       ) : (
-                        <span className={`inline-block ${pad} mono text-[11px] ${v ? heatClass : "text-slate-300"}`}>
+                        <span className={`inline-block ${pad} mono text-[11px] ${v ? heatClass : "text-muted-foreground/50"}`}>
                           {v}
                         </span>
                       )}

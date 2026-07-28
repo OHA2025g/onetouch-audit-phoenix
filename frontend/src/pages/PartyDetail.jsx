@@ -51,12 +51,12 @@ export default function PartyDetail() {
 
   return (
     <div data-testid="party-detail" className="space-y-6 fade-up">
-      <Link to="/parties" className="mono text-[11px] uppercase text-slate-500 flex items-center gap-1 hover:text-slate-900"><ArrowLeft size={11}/> Back to register</Link>
-      <div className="border-b border-slate-200 pb-5">
-        <div className="mono text-[11px] uppercase text-slate-500 tracking-wider mb-1">{entityName(p)} · {p.tcode}</div>
+      <Link to="/parties" className="mono text-[11px] uppercase text-muted-foreground flex items-center gap-1 hover:text-ink"><ArrowLeft size={11}/> Back to register</Link>
+      <div className="border-b border-border pb-5">
+        <div className="mono text-[11px] uppercase text-muted-foreground tracking-wider mb-1">{entityName(p)} · {p.tcode}</div>
         <div className="flex items-end justify-between gap-4">
           <h1 className="font-serif-display text-4xl tracking-tight">{p.party}</h1>
-          <div className="flex items-center gap-2"><RiskBadge band={p.risk_band}/><span className="mono text-[10px] uppercase text-slate-500">Score {p.risk_score}/100</span></div>
+          <div className="flex items-center gap-2"><RiskBadge band={p.risk_band}/><span className="mono text-[10px] uppercase text-muted-foreground">Score {p.risk_score}/100</span></div>
         </div>
       </div>
 
@@ -77,7 +77,7 @@ export default function PartyDetail() {
           <tbody><tr>
             <td className="mono text-[11px] uppercase">Amount</td>
             {["b_0_30","b_31_60","b_61_90","b_91_180","b_181_360","b_361_730","b_above_730"].map((k, i) => (
-              <td key={k} className={`tabular-nums ${i>=4?"text-red-600":"text-slate-700"}`}>{fmtINR(p[k])}</td>
+              <td key={k} className={`tabular-nums ${i>=4?"text-crit":"text-foreground/80"}`}>{fmtINR(p[k])}</td>
             ))}
           </tr></tbody>
         </table></div>
@@ -87,38 +87,38 @@ export default function PartyDetail() {
         <Card>
           <CardHeader eyebrow="Status & Reason" title="Management Commentary"/>
           <div className="p-5 space-y-4 text-sm">
-            <div><div className="eyebrow mb-1">IA Remark</div><div>{p.ia_remark || <span className="mono text-[10px] text-red-600 uppercase">missing</span>}</div></div>
-            <div><div className="eyebrow mb-1">Reason for Outstanding</div><div className="text-slate-700">{p.reason || <span className="mono text-[10px] text-red-600 uppercase">missing</span>}</div></div>
+            <div><div className="eyebrow mb-1">IA Remark</div><div>{p.ia_remark || <span className="mono text-[10px] text-crit uppercase">missing</span>}</div></div>
+            <div><div className="eyebrow mb-1">Reason for Outstanding</div><div className="text-foreground/80">{p.reason || <span className="mono text-[10px] text-crit uppercase">missing</span>}</div></div>
             <div><div className="eyebrow mb-1">Consider</div><div className="mono text-[11px] uppercase">{p.consider}</div></div>
           </div>
         </Card>
         <Card>
           <CardHeader eyebrow="AI Risk Summary" title="Mistral Risk Assessment" right={
-            <button onClick={aiSummary} disabled={loading} className="mono text-[10px] uppercase border border-slate-300 px-2 py-1.5 hover:border-blue-700 disabled:opacity-50 flex items-center gap-1" data-testid="party-ai-risk">
+            <button onClick={aiSummary} disabled={loading} className="mono text-[10px] uppercase border border-border px-2 py-1.5 hover:border-primary disabled:opacity-50 flex items-center gap-1" data-testid="party-ai-risk">
               <Sparkles size={11}/> {loading ? "Analyzing…" : (summary ? "Re-run" : "Generate")}
             </button>
           }/>
-          <div className="p-5 text-sm leading-relaxed min-h-[100px]">{summary || <span className="mono text-[10px] uppercase text-slate-400">Run AI risk summary for this party.</span>}</div>
+          <div className="p-5 text-sm leading-relaxed min-h-[100px]">{summary || <span className="mono text-[10px] uppercase text-muted-foreground">Run AI risk summary for this party.</span>}</div>
         </Card>
       </div>
 
       <Card data-testid="party-ptp">
         <CardHeader eyebrow="Phase 2 · PTP" title="Promise-to-pay" right={
-          <Link to="/collections/promises" className="mono text-[10px] uppercase border border-slate-300 px-2 py-1">Tracker</Link>
+          <Link to="/collections/promises" className="mono text-[10px] uppercase border border-border px-2 py-1">Tracker</Link>
         }/>
         <div className="p-5 grid grid-cols-1 md:grid-cols-4 gap-2">
-          <input type="date" value={ptp.promised_date} onChange={(e) => setPtp({ ...ptp, promised_date: e.target.value })} className="border border-slate-200 px-2 py-1.5 text-xs" />
-          <input type="number" value={ptp.promised_amount} onChange={(e) => setPtp({ ...ptp, promised_amount: e.target.value })} placeholder="Amount" className="border border-slate-200 px-2 py-1.5 text-xs" />
-          <select value={ptp.channel} onChange={(e) => setPtp({ ...ptp, channel: e.target.value })} className="border border-slate-200 px-2 py-1.5 text-xs mono uppercase">
+          <input type="date" value={ptp.promised_date} onChange={(e) => setPtp({ ...ptp, promised_date: e.target.value })} className="border border-border px-2 py-1.5 text-xs" />
+          <input type="number" value={ptp.promised_amount} onChange={(e) => setPtp({ ...ptp, promised_amount: e.target.value })} placeholder="Amount" className="border border-border px-2 py-1.5 text-xs" />
+          <select value={ptp.channel} onChange={(e) => setPtp({ ...ptp, channel: e.target.value })} className="border border-border px-2 py-1.5 text-xs mono uppercase">
             {["verbal", "email", "whatsapp", "meeting"].map((c) => <option key={c}>{c}</option>)}
           </select>
-          <button type="button" onClick={capturePtp} className="mono text-[10px] uppercase bg-slate-900 text-white px-2 py-1.5">Capture PTP</button>
+          <button type="button" onClick={capturePtp} className="mono text-[10px] uppercase bg-primary text-primary-foreground px-2 py-1.5">Capture PTP</button>
           {promises.length > 0 && (
-            <div className="md:col-span-4 space-y-1 border-t border-slate-100 pt-2">
+            <div className="md:col-span-4 space-y-1 border-t border-border pt-2">
               {promises.map((pr) => (
                 <div key={pr.id} className="mono text-[10px] uppercase flex justify-between gap-2">
                   <span>{pr.id} · {pr.promised_date}</span>
-                  <span className={pr.status === "broken" ? "text-red-700" : ""}>{pr.status}</span>
+                  <span className={pr.status === "broken" ? "text-crit" : ""}>{pr.status}</span>
                 </div>
               ))}
             </div>
@@ -132,15 +132,15 @@ export default function PartyDetail() {
           <div>
             <table className="tbl"><thead><tr><th>Exception</th><th>Control</th><th>Severity</th></tr></thead>
               <tbody>{d.exceptions.length ? d.exceptions.map(e => (
-                <tr key={e.id}><td><Link to={`/exceptions/${e.id}`} className="mono text-[11px] text-blue-700 hover:underline">{e.id}</Link></td><td className="text-xs">{e.control_title}</td><td><SeverityBadge sev={e.severity}/></td></tr>
-              )) : <tr><td colSpan={3} className="text-center text-slate-400 py-6 mono text-xs uppercase">None</td></tr>}</tbody>
+                <tr key={e.id}><td><Link to={`/exceptions/${e.id}`} className="mono text-[11px] text-primary hover:underline">{e.id}</Link></td><td className="text-xs">{e.control_title}</td><td><SeverityBadge sev={e.severity}/></td></tr>
+              )) : <tr><td colSpan={3} className="text-center text-muted-foreground py-6 mono text-xs uppercase">None</td></tr>}</tbody>
             </table>
           </div>
           <div>
             <table className="tbl"><thead><tr><th>Task</th><th>Status</th><th>SLA</th></tr></thead>
               <tbody>{d.tasks.length ? d.tasks.map(t => (
-                <tr key={t.id}><td><Link to={`/tasks/${t.id}`} className="mono text-[11px] text-blue-700 hover:underline">{t.id}</Link></td><td><StatusPill status={t.status}/></td><td><SLAIndicator pct={t.sla_consumed_pct} escalation={t.escalation_level}/></td></tr>
-              )) : <tr><td colSpan={3} className="text-center text-slate-400 py-6 mono text-xs uppercase">None</td></tr>}</tbody>
+                <tr key={t.id}><td><Link to={`/tasks/${t.id}`} className="mono text-[11px] text-primary hover:underline">{t.id}</Link></td><td><StatusPill status={t.status}/></td><td><SLAIndicator pct={t.sla_consumed_pct} escalation={t.escalation_level}/></td></tr>
+              )) : <tr><td colSpan={3} className="text-center text-muted-foreground py-6 mono text-xs uppercase">None</td></tr>}</tbody>
             </table>
           </div>
         </div>

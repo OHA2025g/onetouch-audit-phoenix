@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, fmtINR } from "@/lib/api";
-import { Card, SectionHeader } from "@/components/Atoms";
+import { Card, SectionHeader, EmptyState } from "@/components/Atoms";
 import { RefreshCw, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
@@ -61,14 +61,14 @@ export default function Promises() {
         title="Promise-to-pay (PTP)"
         right={
           <div className="flex gap-2">
-            <Link to="/agents?agent=ptp_monitor&section=remediation" className="mono text-[11px] uppercase border border-slate-300 px-3 py-2">
+            <Link to="/agents?agent=ptp_monitor&section=remediation" className="mono text-[11px] uppercase border border-border px-3 py-2">
               Agent
             </Link>
             <button
               type="button"
               disabled={busy}
               onClick={monitor}
-              className="mono text-[11px] uppercase bg-slate-900 text-white px-3 py-2 inline-flex items-center gap-1"
+              className="mono text-[11px] uppercase bg-primary text-primary-foreground px-3 py-2 inline-flex items-center gap-1"
             >
               <Sparkles size={12} /> {busy ? "Running…" : "Run monitor"}
             </button>
@@ -76,7 +76,7 @@ export default function Promises() {
         }
       />
 
-      <p className="text-sm text-slate-600 max-w-3xl">
+      <p className="text-sm text-muted-foreground max-w-3xl">
         Capture PTPs from Task Detail. Monitor marks past-due open promises as broken - that count feeds
         priority scoring and NBA escalate rules.
       </p>
@@ -87,19 +87,19 @@ export default function Promises() {
             key={s || "all"}
             type="button"
             onClick={() => setStatus(s)}
-            className={`mono text-[10px] uppercase px-3 py-1.5 border ${status === s ? "border-blue-700 bg-blue-50" : "border-slate-200"}`}
+            className={`mono text-[10px] uppercase px-3 py-1.5 border ${status === s ? "border-primary bg-primary/5" : "border-border"}`}
           >
             {s || "all"} {s ? `(${counts[s] ?? 0})` : ""}
           </button>
         ))}
-        <button type="button" onClick={load} className="mono text-[10px] uppercase border border-slate-200 px-2 py-1.5 inline-flex items-center gap-1">
+        <button type="button" onClick={load} className="mono text-[10px] uppercase border border-border px-2 py-1.5 inline-flex items-center gap-1">
           <RefreshCw size={11} /> Refresh
         </button>
       </div>
 
       {trend?.series && (
         <Card className="p-4" data-testid="ptp-trend">
-          <div className="mono text-[10px] uppercase text-slate-500 mb-2">Broken PTP trend ({trend.days}d) · open {trend.total_open} · broken {trend.total_broken}</div>
+          <div className="mono text-[10px] uppercase text-muted-foreground mb-2">Broken PTP trend ({trend.days}d) · open {trend.total_open} · broken {trend.total_broken}</div>
           <div className="flex items-end gap-1 h-16">
             {trend.series.map((pt) => (
               <div key={pt.date} className="flex-1 bg-red-100 hover:bg-red-200" style={{ height: `${Math.max(4, (pt.broken || 0) * 12)}px` }} title={`${pt.date}: ${pt.broken}`} />
@@ -124,8 +124,14 @@ export default function Promises() {
           <tbody>
             {items.length === 0 ? (
               <tr>
-                <td colSpan={7} className="text-center text-slate-400 mono text-[10px] uppercase py-8">
-                  No promises yet - capture from a task
+                <td colSpan={7} className="p-0">
+                  <EmptyState
+                    title="No promises yet"
+                    hint="Capture a promise-to-pay from an open task detail page."
+                    to="/tasks/my"
+                    actionLabel="Open My Tasks →"
+                    className="py-8"
+                  />
                 </td>
               </tr>
             ) : (
@@ -134,25 +140,25 @@ export default function Promises() {
                   <td className="mono text-xs">{p.id}</td>
                   <td>
                     <div className="font-medium text-sm">{p.party}</div>
-                    <div className="mono text-[10px] uppercase text-slate-500">{p.entity}</div>
+                    <div className="mono text-[10px] uppercase text-muted-foreground">{p.entity}</div>
                   </td>
                   <td className="mono text-xs">{p.promised_date}</td>
                   <td className="tabular-nums text-sm">{p.promised_amount != null ? fmtINR(p.promised_amount) : "-"}</td>
                   <td>
                     <span className={`mono text-[10px] uppercase px-2 py-0.5 ${
-                      p.status === "broken" ? "bg-red-50 text-red-700" :
-                      p.status === "fulfilled" ? "bg-emerald-50 text-emerald-700" :
-                      p.status === "open" ? "bg-amber-50 text-amber-800" : "bg-slate-100"
+                      p.status === "broken" ? "bg-red-50 text-crit" :
+                      p.status === "fulfilled" ? "bg-emerald-50 text-good" :
+                      p.status === "open" ? "bg-amber-50 text-amber-800" : "bg-secondary"
                     }`}>{p.status}</span>
                   </td>
                   <td>
-                    {p.task_id ? <Link to={`/tasks/${p.task_id}`} className="mono text-xs text-blue-700 hover:underline">{p.task_id}</Link> : "-"}
+                    {p.task_id ? <Link to={`/tasks/${p.task_id}`} className="mono text-xs text-primary hover:underline">{p.task_id}</Link> : "-"}
                   </td>
                   <td className="text-right space-x-1 whitespace-nowrap">
                     {p.status === "open" && (
                       <>
-                        <button type="button" onClick={() => patch(p.id, "fulfilled")} className="mono text-[10px] uppercase border border-emerald-300 text-emerald-700 px-2 py-1">Fulfill</button>
-                        <button type="button" onClick={() => patch(p.id, "broken")} className="mono text-[10px] uppercase border border-red-300 text-red-700 px-2 py-1">Break</button>
+                        <button type="button" onClick={() => patch(p.id, "fulfilled")} className="mono text-[10px] uppercase border border-emerald-300 text-good px-2 py-1">Fulfill</button>
+                        <button type="button" onClick={() => patch(p.id, "broken")} className="mono text-[10px] uppercase border border-red-300 text-crit px-2 py-1">Break</button>
                       </>
                     )}
                   </td>

@@ -30,7 +30,7 @@ export default function AuditTrail() {
               key: "at",
               label: "At",
               render: (r) => (
-                <span className="mono text-[10px] text-slate-500">
+                <span className="mono text-[10px] text-muted-foreground">
                   {r.at ? new Date(r.at).toLocaleString("en-IN") : "-"}
                 </span>
               ),
@@ -38,7 +38,7 @@ export default function AuditTrail() {
             { key: "event", label: "Event", render: (r) => <span className="mono text-[10px] uppercase font-medium">{r.event}</span> },
             { key: "actor", label: "Actor", render: (r) => <span className="text-xs">{r.actor}</span> },
             { key: "task_id", label: "Task", render: (r) => (r.task_id ? <span className="mono text-[10px]">{r.task_id}</span> : "-") },
-            { key: "details", label: "Details", render: (r) => <span className="text-xs text-slate-600">{r.details}</span> },
+            { key: "details", label: "Details", render: (r) => <span className="text-xs text-muted-foreground">{r.details}</span> },
           ]}
         />
       </Card>

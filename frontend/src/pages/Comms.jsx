@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "@/lib/api";
-import { Card, SectionHeader } from "@/components/Atoms";
+import { Card, SectionHeader, EmptyState } from "@/components/Atoms";
 import { Sparkles, Send, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -77,24 +77,24 @@ export default function Comms() {
         eyebrow="Phase 2 · Comms & dunning"
         title="Collections communications"
         right={
-          <Link to="/agents?agent=dunning&section=remediation" className="mono text-[11px] uppercase border border-slate-300 px-3 py-2 inline-flex items-center gap-1">
+          <Link to="/agents?agent=dunning&section=remediation" className="mono text-[11px] uppercase border border-border px-3 py-2 inline-flex items-center gap-1">
             <Sparkles size={12} /> Agent
           </Link>
         }
       />
 
-      <p className="text-sm text-slate-600 max-w-3xl">
+      <p className="text-sm text-muted-foreground max-w-3xl">
         Draft from templates → approve → deliver as an in-app task comment and notification.
         External email send is not enabled yet (HITL path only).
       </p>
 
       <Card className="p-4 space-y-3">
-        <div className="mono text-[10px] uppercase text-slate-500">New draft</div>
+        <div className="mono text-[10px] uppercase text-muted-foreground">New draft</div>
         <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
           <select
             value={templateKey}
             onChange={(e) => setTemplateKey(e.target.value)}
-            className="border border-slate-200 px-2 py-1.5 text-sm"
+            className="border border-border px-2 py-1.5 text-sm"
           >
             {templates.map((t) => (
               <option key={t.id} value={t.key}>{t.key}</option>
@@ -104,14 +104,14 @@ export default function Comms() {
             value={taskId}
             onChange={(e) => setTaskId(e.target.value)}
             placeholder="Task ID e.g. TSK-00012"
-            className="border border-slate-200 px-2 py-1.5 text-sm col-span-2"
+            className="border border-border px-2 py-1.5 text-sm col-span-2"
             data-testid="comms-task-id"
           />
           <button
             type="button"
             disabled={busy}
             onClick={draft}
-            className="mono text-[11px] uppercase bg-slate-900 text-white px-3 py-2"
+            className="mono text-[11px] uppercase bg-primary text-primary-foreground px-3 py-2"
           >
             {busy ? "Drafting…" : "Draft"}
           </button>
@@ -124,7 +124,7 @@ export default function Comms() {
             key={s || "all"}
             type="button"
             onClick={() => setStatus(s)}
-            className={`mono text-[10px] uppercase px-3 py-1.5 border ${status === s ? "border-blue-700 bg-blue-50" : "border-slate-200"}`}
+            className={`mono text-[10px] uppercase px-3 py-1.5 border ${status === s ? "border-primary bg-primary/5" : "border-border"}`}
           >
             {s || "all"}
           </button>
@@ -133,35 +133,41 @@ export default function Comms() {
 
       <div className="space-y-3">
         {items.length === 0 ? (
-          <Card className="p-8 text-center mono text-[10px] uppercase text-slate-400">No communications</Card>
+          <EmptyState
+            title="No communications"
+            hint="Draft a dunning or reminder from an open task, or use the compose form above."
+            to="/tasks/my"
+            actionLabel="Open My Tasks →"
+            className="py-10"
+          />
         ) : (
           items.map((c) => (
             <Card key={c.id} className="p-4 space-y-2" data-testid={`comm-${c.id}`}>
               <div className="flex items-start justify-between gap-3 flex-wrap">
                 <div>
-                  <div className="mono text-[10px] uppercase text-slate-500">{c.id} · {c.template_key} · {c.status}</div>
+                  <div className="mono text-[10px] uppercase text-muted-foreground">{c.id} · {c.template_key} · {c.status}</div>
                   <div className="font-medium text-sm mt-1">{c.subject}</div>
-                  <div className="text-xs text-slate-500 mt-0.5">{c.party} · <Link className="text-blue-700" to={`/tasks/${c.task_id}`}>{c.task_id}</Link></div>
+                  <div className="text-xs text-muted-foreground mt-0.5">{c.party} · <Link className="text-primary" to={`/tasks/${c.task_id}`}>{c.task_id}</Link></div>
                 </div>
                 <div className="flex gap-2">
                   {c.status === "draft" && (
                     <>
-                      <button type="button" onClick={() => approve(c.id)} className="mono text-[10px] uppercase border border-slate-300 px-2 py-1.5 inline-flex items-center gap-1">
+                      <button type="button" onClick={() => approve(c.id)} className="mono text-[10px] uppercase border border-border px-2 py-1.5 inline-flex items-center gap-1">
                         <CheckCircle2 size={11} /> Approve
                       </button>
-                      <button type="button" onClick={() => reject(c.id)} className="mono text-[10px] uppercase border border-red-300 text-red-700 px-2 py-1.5">
+                      <button type="button" onClick={() => reject(c.id)} className="mono text-[10px] uppercase border border-red-300 text-crit px-2 py-1.5">
                         Reject
                       </button>
                     </>
                   )}
                   {(c.status === "draft" || c.status === "approved") && (
-                    <button type="button" onClick={() => deliver(c.id)} className="mono text-[10px] uppercase bg-blue-700 text-white px-2 py-1.5 inline-flex items-center gap-1">
+                    <button type="button" onClick={() => deliver(c.id)} className="mono text-[10px] uppercase bg-primary text-primary-foreground px-2 py-1.5 inline-flex items-center gap-1">
                       <Send size={11} /> Deliver
                     </button>
                   )}
                 </div>
               </div>
-              <pre className="text-xs text-slate-700 whitespace-pre-wrap bg-slate-50 border border-slate-100 p-3 max-h-40 overflow-auto">{c.body}</pre>
+              <pre className="text-xs text-foreground/80 whitespace-pre-wrap bg-secondary/60 border border-border p-3 max-h-40 overflow-auto">{c.body}</pre>
             </Card>
           ))
         )}

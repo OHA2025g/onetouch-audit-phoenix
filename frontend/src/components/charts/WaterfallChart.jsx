@@ -2,6 +2,9 @@ import React, { useMemo } from "react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, ReferenceLine } from "recharts";
 import { fmtINR } from "@/lib/api";
 
+const TICK = { fontSize: 10, fill: "hsl(var(--muted-foreground))", fontFamily: "JetBrains Mono" };
+const GRID = "hsl(var(--border))";
+
 /** Ageing bucket bars or bridge waterfall (running total with floating bars). */
 export function WaterfallChart({ series = [], variant = "ageing", height = 280, onBarClick }) {
   const data = useMemo(() => {
@@ -37,21 +40,21 @@ export function WaterfallChart({ series = [], variant = "ageing", height = 280, 
     });
   }, [series, variant]);
 
-  const ageingFill = (i) => (i < 3 ? "#1d4ed8" : i < 5 ? "#f59e0b" : "#dc2626");
+  const ageingFill = (i) => (i < 3 ? "hsl(var(--chart-1))" : i < 5 ? "hsl(var(--warn))" : "hsl(var(--crit))");
 
   return (
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={data} margin={{ top: 10, right: 10, bottom: 36, left: 0 }}>
-        <CartesianGrid strokeDasharray="2 2" stroke="#eee" />
+        <CartesianGrid strokeDasharray="2 2" stroke={GRID} />
         <XAxis
           dataKey="name"
-          tick={{ fontSize: 10, fill: "#64748b", fontFamily: "JetBrains Mono" }}
+          tick={TICK}
           angle={-28}
           dy={12}
           interval={0}
         />
         <YAxis
-          tick={{ fontSize: 10, fill: "#64748b" }}
+          tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
           tickFormatter={(v) => (v >= 1e6 ? `${(v / 1e7).toFixed(0)}Cr` : v)}
         />
         <Tooltip
@@ -73,17 +76,17 @@ export function WaterfallChart({ series = [], variant = "ageing", height = 280, 
                 variant === "ageing"
                   ? ageingFill(i)
                   : d.fillHighlight
-                    ? "#dc2626"
+                    ? "hsl(var(--crit))"
                     : d.step_type === "decrease"
-                      ? "#f59e0b"
+                      ? "hsl(var(--warn))"
                       : d.step_type === "result"
-                        ? "#059669"
-                        : "#1d4ed8"
+                        ? "hsl(var(--good))"
+                        : "hsl(var(--chart-1))"
               }
             />
           ))}
         </Bar>
-        <ReferenceLine y={0} stroke="#cbd5e1" />
+        <ReferenceLine y={0} stroke="hsl(var(--border))" />
       </BarChart>
     </ResponsiveContainer>
   );

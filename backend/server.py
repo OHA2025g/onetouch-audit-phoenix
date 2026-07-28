@@ -909,13 +909,35 @@ def _build_cfo_insights_context(metrics: Optional[Dict[str, Any]] = None) -> Dic
     gap_counts: Dict[str, Dict[str, Any]] = {}
     for e in open_excs:
         title = e.get("control_title") or e.get("reason") or "Unclassified gap"
-        gap_counts.setdefault(title, {"gap": title, "count": 0, "severity": e.get("severity", "Medium")})
+        cid = e.get("control_id") or ""
+        gap_counts.setdefault(
+            title,
+            {
+                "gap": title,
+                "control_id": cid,
+                "control_group": e.get("control_group") or "",
+                "count": 0,
+                "severity": e.get("severity", "Medium"),
+                "exposure": 0.0,
+            },
+        )
         gap_counts[title]["count"] += 1
+        gap_counts[title]["exposure"] += float(e.get("net_after_provision") or 0)
+        if not gap_counts[title].get("control_id") and cid:
+            gap_counts[title]["control_id"] = cid
         if e.get("severity") == "Critical":
             gap_counts[title]["severity"] = "Critical"
         elif e.get("severity") == "High" and gap_counts[title]["severity"] != "Critical":
             gap_counts[title]["severity"] = "High"
     control_gaps = sorted(gap_counts.values(), key=lambda g: (-g["count"], g["gap"]))[:6]
+    for g in control_gaps:
+        g["exposure_fmt"] = fmt_inr(g["exposure"])
+        # Prefer library metadata when control_id known
+        lib = next((c for c in CONTROL_LIBRARY if c["id"] == g.get("control_id")), None)
+        if lib:
+            g["control_group"] = lib["group"]
+            g["library_severity"] = lib["severity"]
+
 
     dept_overdue: Dict[str, int] = {}
     for t in breached:
@@ -975,6 +997,30 @@ def _build_cfo_insights_context(metrics: Optional[Dict[str, Any]] = None) -> Dic
         "kpis_raw": kpis,
     }
 
+def _control_gap_explanation(gap: Dict[str, Any]) -> str:
+    title = gap.get("gap") or "Control gap"
+    group = gap.get("control_group") or "Controls"
+    count = gap.get("count") or 0
+    sev = gap.get("severity") or "Medium"
+    exposure = gap.get("exposure_fmt") or "n/a"
+    return (
+        f"{title} is an open {group} control failure affecting {count} party exception(s) "
+        f"(severity {sev}, combined net after provision {exposure}). "
+        f"Drill to the exception register, then open each exception → party → tasks/evidence for remediation."
+    )
+
+
+def _entity_concentration_explanation(row: Dict[str, Any], portfolio_net: str) -> str:
+    name = row.get("entity_name") or row.get("entity") or "Entity"
+    return (
+        f"{name} concentrates {row.get('share_pct', 0)}% of managed net-after-provision "
+        f"({row.get('net_after_fmt') or row.get('net_after')}) versus portfolio {portfolio_net}. "
+        f"It includes {row.get('high_risk_cases', row.get('high_risk', 0))} Very High/Critical parties "
+        f"across {row.get('parties', 'n/a')} consider parties. "
+        f"Drill to the party register for this entity, then open party detail for ageing, exceptions, and tasks."
+    )
+
+
 def _build_cfo_insights_fallback(ctx: Dict[str, Any]) -> Dict[str, Any]:
     p = ctx["portfolio"]
     w = ctx["workflow"]
@@ -988,55 +1034,193 @@ def _build_cfo_insights_fallback(ctx: Dict[str, Any]) -> Dict[str, Any]:
     ) or "No entity concentration identified"
 
     key_findings = [
-        f"Net receivables after provision stand at {p['net_after_provision']} across {p['parties']} parties.",
-        f"Aged exposure beyond 360 days is {p['exposure_360_plus']} ({p['exposure_730_plus']} beyond 730 days).",
-        (
-            f"{p['high_risk_cases']} {'party is' if p['high_risk_cases'] == 1 else 'parties are'} "
-            f"in Very High or Critical risk bands."
-        ),
-        f"Evidence completeness gaps: {g['missing_reason']} parties without management reason; {g['missing_ia_remark']} without IA remark.",
-        f"Workflow load: {w['open_exceptions']} open exceptions driving {w['open_tasks']} active tasks.",
+        {
+            "id": "net_after",
+            "title": "Net after provision",
+            "detail": (
+                f"Net receivables after provision stand at {p['net_after_provision']} "
+                f"across {p['parties']} parties."
+            ),
+            "explanation": (
+                "Net after provision is managed Consider-portfolio exposure after security deposit, "
+                "prepayment, and provision. It is the residual amount still at risk on the books "
+                "and drives provisioning, collection priority, and board reporting."
+            ),
+            "metric": p["net_after_provision"],
+            "href": "/cfo/insights/key_findings/net_after",
+            "list_href": "/kpi/net_after_provision",
+        },
+        {
+            "id": "ageing_360",
+            "title": "Ageing beyond 360 days",
+            "detail": (
+                f"Aged exposure beyond 360 days is {p['exposure_360_plus']} "
+                f"({p['exposure_730_plus']} beyond 730 days)."
+            ),
+            "explanation": (
+                "Balances older than 360 days signal recovery difficulty and higher expected credit loss. "
+                "The 730+ day subset is critical for write-off/litigation review. "
+                "Drill into ageing KPI drivers, then party detail for bucket-level amounts and evidence."
+            ),
+            "metric": p["exposure_360_plus"],
+            "href": "/cfo/insights/key_findings/ageing_360",
+            "list_href": "/kpi/exposure_360",
+        },
+        {
+            "id": "high_risk",
+            "title": "High-risk parties",
+            "detail": (
+                f"{p['high_risk_cases']} {'party is' if p['high_risk_cases'] == 1 else 'parties are'} "
+                f"in Very High or Critical risk bands."
+            ),
+            "explanation": (
+                "Risk bands combine exposure size, ageing buckets, missing reason/IA remark, "
+                "and litigation/dispute signals. Critical/Very High parties need CFO visibility "
+                "and documented recovery or provision plans."
+            ),
+            "metric": str(p["high_risk_cases"]),
+            "href": "/cfo/insights/key_findings/high_risk",
+            "list_href": "/kpi/high_risk_cases",
+        },
+        {
+            "id": "evidence_gaps",
+            "title": "Evidence completeness",
+            "detail": (
+                f"Evidence completeness gaps: {g['missing_reason']} parties without management reason; "
+                f"{g['missing_ia_remark']} without IA remark."
+            ),
+            "explanation": (
+                "Missing management reason or IA remark weakens audit defensibility and control testing. "
+                "These parties typically also fail Evidence controls (AR-EVD-*). "
+                "Drill to exceptions or party register filtered for incomplete documentation."
+            ),
+            "metric": str(g["missing_reason"] + g["missing_ia_remark"]),
+            "href": "/cfo/insights/key_findings/evidence_gaps",
+            "list_href": "/exceptions?status=Open&control_id=AR-EVD-001",
+        },
+        {
+            "id": "workflow_load",
+            "title": "Open exceptions & tasks",
+            "detail": (
+                f"Workflow load: {w['open_exceptions']} open exceptions driving "
+                f"{w['open_tasks']} active tasks."
+            ),
+            "explanation": (
+                "Each open exception spawns remediation tasks with SLA clocks. "
+                "High open counts indicate backlog in ownership, evidence, or escalation. "
+                "Drill to open exceptions, then exception detail → linked tasks → party."
+            ),
+            "metric": str(w["open_exceptions"]),
+            "href": "/cfo/insights/key_findings/workflow_load",
+            "list_href": "/exceptions?status=Open",
+        },
     ]
     if w["sla_breached"]:
-        key_findings.append(f"{w['sla_breached']} tasks have breached SLA and require escalation review.")
+        key_findings.append({
+            "id": "sla_breached",
+            "title": "SLA breaches",
+            "detail": f"{w['sla_breached']} tasks have breached SLA and require escalation review.",
+            "explanation": (
+                "SLA-breached tasks are past due for remediation. They increase regulatory and "
+                "reputational risk and should escalate per the L1–L5 matrix. "
+                "Drill to overdue tasks, then task → exception → party."
+            ),
+            "metric": str(w["sla_breached"]),
+            "href": "/cfo/insights/key_findings/sla_breached",
+            "list_href": "/tasks/overdue",
+        })
     if w["cfo_escalations"]:
-        key_findings.append(f"{w['cfo_escalations']} cases are escalated to CFO level (L3–L5).")
+        key_findings.append({
+            "id": "cfo_escalations",
+            "title": "CFO escalations",
+            "detail": f"{w['cfo_escalations']} cases are escalated to CFO level (L3–L5).",
+            "explanation": (
+                "L3–L5 escalations require CFO Office adjudication. These are the highest-urgency "
+                "workflow items already past department/team lead ownership."
+            ),
+            "metric": str(w["cfo_escalations"]),
+            "href": "/cfo/insights/key_findings/cfo_escalations",
+            "list_href": "/escalation",
+        })
 
     priority_actions = []
     if w["cfo_escalations"]:
         priority_actions.append({
+            "id": "cfo_escalations",
             "priority": "P1",
             "action": "Review and adjudicate CFO-escalated receivables cases",
             "owner": "CFO Office",
             "metric": f"{w['cfo_escalations']} escalations",
+            "href": "/escalation",
+            "actions": [
+                {"id": "adjudicate", "label": "Adjudicate", "href": "/escalation", "variant": "primary"},
+                {"id": "overdue", "label": "View overdue", "href": "/tasks/overdue", "variant": "secondary"},
+                {"id": "agent", "label": "Agent pack", "href": "/agents?agent=remediation", "variant": "secondary"},
+            ],
         })
     if w["sla_breached"]:
         priority_actions.append({
+            "id": "sla_breached",
             "priority": "P1",
             "action": "Clear SLA-breached remediation tasks",
             "owner": "Department Heads",
             "metric": f"{w['sla_breached']} breached",
+            "href": "/tasks/overdue",
+            "actions": [
+                {"id": "clear", "label": "Clear breaches", "href": "/tasks/overdue", "variant": "primary"},
+                {"id": "sla", "label": "SLA tracker", "href": "/sla", "variant": "secondary"},
+                {"id": "escalate", "label": "Escalate", "href": "/escalation", "variant": "secondary"},
+            ],
         })
     if g["missing_reason"] or g["missing_ia_remark"]:
         priority_actions.append({
+            "id": "evidence_gaps",
             "priority": "P2",
             "action": "Close evidence gaps on outstanding reasons and IA remarks",
             "owner": "Finance / Collections",
             "metric": f"{g['missing_reason'] + g['missing_ia_remark']} gaps",
+            "href": "/reasons",
+            "actions": [
+                {"id": "reasons", "label": "Review reasons", "href": "/reasons", "variant": "primary"},
+                {"id": "exceptions", "label": "Open exceptions", "href": "/exceptions?status=Open&control_id=AR-EVD-001", "variant": "secondary"},
+                {"id": "parties", "label": "Party register", "href": "/parties", "variant": "secondary"},
+            ],
         })
     if top_gaps:
+        gap0 = top_gaps[0]
+        cid = gap0.get("control_id") or ""
+        gap_key = cid or gap0["gap"]
+        gap_list = (
+            f"/exceptions?status=Open&control_id={cid}"
+            if cid else
+            f"/exceptions?status=Open&control_title={gap0['gap']}"
+        )
         priority_actions.append({
+            "id": "top_control_gap",
             "priority": "P2",
-            "action": f"Remediate top control failure: {top_gaps[0]['gap']}",
+            "action": f"Remediate top control failure: {gap0['gap']}",
             "owner": "Process owners",
-            "metric": f"{top_gaps[0]['count']} cases",
+            "metric": f"{gap0['count']} cases",
+            "href": f"/cfo/insights/control_gaps/{gap_key}",
+            "actions": [
+                {"id": "drill", "label": "Open cases", "href": f"/cfo/insights/control_gaps/{gap_key}", "variant": "primary"},
+                {"id": "register", "label": "Exception register", "href": gap_list, "variant": "secondary"},
+                {"id": "failed", "label": "Failed controls", "href": "/controls/failed", "variant": "secondary"},
+            ],
         })
     if w["evidence_pending"]:
         priority_actions.append({
+            "id": "evidence_pending",
             "priority": "P3",
             "action": "Upload pending supporting evidence for open tasks",
             "owner": "Delegates / Team Leads",
             "metric": f"{w['evidence_pending']} pending",
+            "href": "/evidence",
+            "actions": [
+                {"id": "upload", "label": "Upload evidence", "href": "/evidence", "variant": "primary"},
+                {"id": "requests", "label": "Evidence requests", "href": "/evidence/requests", "variant": "secondary"},
+                {"id": "tasks", "label": "Open tasks", "href": "/tasks", "variant": "secondary"},
+            ],
         })
 
     cfo_bits = []
@@ -1058,24 +1242,87 @@ def _build_cfo_insights_fallback(ctx: Dict[str, Any]) -> Dict[str, Any]:
         f"{w['open_exceptions']} open exceptions require structured closure."
     )
 
+    concentration = []
+    for e in ctx["top_entities"][:5]:
+        code = e["entity"]
+        concentration.append({
+            "entity": e["entity_name"],
+            "entity_code": code,
+            "entity_name": e["entity_name"],
+            "net_after": e["net_after_fmt"],
+            "high_risk": e["high_risk_cases"],
+            "parties": e.get("parties"),
+            "share_pct": e["share_pct"],
+            "explanation": _entity_concentration_explanation(e, p["net_after_provision"]),
+            "href": f"/cfo/insights/concentration/{code}",
+            "list_href": f"/parties?entity={code}",
+        })
+
+    control_gaps_out = []
+    for gap in top_gaps:
+        cid = gap.get("control_id") or ""
+        key = cid or gap["gap"]
+        control_gaps_out.append({
+            **gap,
+            "explanation": _control_gap_explanation(gap),
+            "href": f"/cfo/insights/control_gaps/{key}",
+            "list_href": (
+                f"/exceptions?status=Open&control_id={cid}"
+                if cid else
+                f"/exceptions?status=Open&control_title={gap['gap']}"
+            ),
+        })
+
     return {
         "headline": headline,
         "generated_at": ctx["as_of"],
         "exposure": p,
         "workflow_status": w,
         "key_findings": key_findings,
-        "concentration": [{
-            "entity": e["entity_name"],
-            "net_after": e["net_after_fmt"],
-            "high_risk": e["high_risk_cases"],
-            "share_pct": e["share_pct"],
-        } for e in ctx["top_entities"][:5]],
+        "concentration": concentration,
         "top_parties": ctx["top_parties"],
-        "control_gaps": top_gaps,
+        "control_gaps": control_gaps_out,
         "dept_sla_breaches": ctx["dept_sla_breaches"],
         "priority_actions": priority_actions[:5],
         "cfo_attention": cfo_attention,
     }
+
+def _coerce_key_finding(item: Any, fallback_by_id: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
+    if isinstance(item, dict) and item.get("detail"):
+        fid = item.get("id") or ""
+        base = fallback_by_id.get(fid) or {}
+        return {**base, **item, "detail": item.get("detail") or base.get("detail") or ""}
+    text = str(item or "").strip()
+    lower = text.lower()
+    matched = None
+    for fid, row in fallback_by_id.items():
+        tokens = {
+            "net_after": ("net after provision", "net receivables"),
+            "ageing_360": ("360 days", "730 days", "aged exposure"),
+            "high_risk": ("very high", "critical risk", "high-risk"),
+            "evidence_gaps": ("management reason", "ia remark", "evidence"),
+            "workflow_load": ("open exceptions", "active tasks", "workflow"),
+            "sla_breached": ("breached sla", "sla and require"),
+            "cfo_escalations": ("cfo level", "l3", "escalated"),
+        }.get(fid, ())
+        if any(t in lower for t in tokens):
+            matched = row
+            break
+    if matched:
+        return {**matched, "detail": text or matched.get("detail")}
+    return {
+        "id": "custom",
+        "title": "Finding",
+        "detail": text,
+        "explanation": (
+            "AI-generated finding from the receivables snapshot. Open the exceptions or party "
+            "register to inspect underlying cases."
+        ),
+        "metric": None,
+        "href": "/cfo/insights/key_findings/custom",
+        "list_href": "/exceptions?status=Open",
+    }
+
 
 def _normalize_cfo_insights(parsed: Dict[str, Any], ctx: Dict[str, Any]) -> Dict[str, Any]:
     fallback = _build_cfo_insights_fallback(ctx)
@@ -1089,7 +1336,318 @@ def _normalize_cfo_insights(parsed: Dict[str, Any], ctx: Dict[str, Any]) -> Dict
         merged["cfo_attention"] = fallback["cfo_attention"]
     if not merged.get("generated_at"):
         merged["generated_at"] = ctx["as_of"]
+
+    fb_findings = {f["id"]: f for f in fallback["key_findings"] if isinstance(f, dict) and f.get("id")}
+    merged["key_findings"] = [_coerce_key_finding(f, fb_findings) for f in (merged.get("key_findings") or [])]
+
+    # Re-attach drill metadata for gaps / concentration if LLM stripped them
+    fb_gaps = {(g.get("control_id") or g.get("gap")): g for g in fallback["control_gaps"]}
+    enriched_gaps = []
+    for g in merged.get("control_gaps") or []:
+        if not isinstance(g, dict):
+            continue
+        key = g.get("control_id") or g.get("gap")
+        base = fb_gaps.get(key) or next((x for x in fallback["control_gaps"] if x.get("gap") == g.get("gap")), {})
+        row = {**base, **g}
+        if not row.get("explanation"):
+            row["explanation"] = _control_gap_explanation(row)
+        if not row.get("href"):
+            cid = row.get("control_id") or ""
+            row["href"] = f"/cfo/insights/control_gaps/{cid or row.get('gap')}"
+            row["list_href"] = (
+                f"/exceptions?status=Open&control_id={cid}"
+                if cid else
+                f"/exceptions?status=Open&control_title={row.get('gap')}"
+            )
+        enriched_gaps.append(row)
+    merged["control_gaps"] = enriched_gaps or fallback["control_gaps"]
+
+    fb_conc = {c.get("entity_code") or c.get("entity"): c for c in fallback["concentration"]}
+    enriched_conc = []
+    for c in merged.get("concentration") or []:
+        if not isinstance(c, dict):
+            continue
+        key = c.get("entity_code") or c.get("entity")
+        base = fb_conc.get(key) or next(
+            (x for x in fallback["concentration"] if x.get("entity") == c.get("entity") or x.get("entity_name") == c.get("entity")),
+            {},
+        )
+        row = {**base, **c}
+        code = row.get("entity_code") or ""
+        if not code:
+            # Resolve display name → code
+            for meta_code, meta in ((e["entity"], e) for e in ctx.get("top_entities", [])):
+                if entity_name(meta_code) == row.get("entity") or meta.get("entity_name") == row.get("entity"):
+                    code = meta_code
+                    row["entity_code"] = code
+                    row["entity_name"] = meta.get("entity_name") or row.get("entity")
+                    break
+        if not row.get("explanation"):
+            row["explanation"] = _entity_concentration_explanation(
+                {
+                    "entity_name": row.get("entity_name") or row.get("entity"),
+                    "share_pct": row.get("share_pct"),
+                    "net_after_fmt": row.get("net_after"),
+                    "high_risk_cases": row.get("high_risk"),
+                    "parties": row.get("parties"),
+                },
+                (merged.get("exposure") or {}).get("net_after_provision") or "",
+            )
+        if code and not row.get("href"):
+            row["href"] = f"/cfo/insights/concentration/{code}"
+            row["list_href"] = f"/parties?entity={code}"
+        enriched_conc.append(row)
+    merged["concentration"] = enriched_conc or fallback["concentration"]
+
+    # Ensure every priority action has actionable buttons (LLM may strip them)
+    fb_actions = {a.get("id") or a.get("action"): a for a in fallback.get("priority_actions") or []}
+    enriched_pa = []
+    for a in merged.get("priority_actions") or []:
+        if not isinstance(a, dict):
+            continue
+        key = a.get("id") or a.get("action")
+        base = fb_actions.get(key) or next(
+            (x for x in (fallback.get("priority_actions") or []) if x.get("action") == a.get("action")),
+            {},
+        )
+        row = {**base, **a}
+        if not row.get("actions"):
+            row["actions"] = base.get("actions") or (
+                [{"id": "open", "label": "Take action", "href": row.get("href") or "/cfo", "variant": "primary"}]
+                if row.get("href") else []
+            )
+        if not row.get("href") and row.get("actions"):
+            row["href"] = row["actions"][0].get("href")
+        enriched_pa.append(row)
+    merged["priority_actions"] = enriched_pa or fallback.get("priority_actions") or []
     return merged
+
+
+def _party_drill_row(p: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "id": p.get("id"),
+        "href": f"/parties/{p.get('id')}",
+        "party": p.get("party"),
+        "entity": p.get("entity"),
+        "entity_name": entity_name(p.get("entity")),
+        "risk_band": p.get("risk_band"),
+        "net_after_provision": p.get("net_after_provision") or 0,
+        "net_after_provision_fmt": fmt_inr(p.get("net_after_provision") or 0),
+        "total": p.get("total") or 0,
+        "b_361_730": p.get("b_361_730") or 0,
+        "b_above_730": p.get("b_above_730") or 0,
+        "reason": (p.get("reason") or "").strip() or "Missing",
+        "ia_remark": (p.get("ia_remark") or "").strip() or "Missing",
+    }
+
+
+def _exception_drill_row(e: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "id": e.get("id"),
+        "href": f"/exceptions/{e.get('id')}",
+        "party_href": f"/parties/{e.get('party_id')}" if e.get("party_id") else None,
+        "party": e.get("party"),
+        "party_id": e.get("party_id"),
+        "entity": e.get("entity"),
+        "entity_name": entity_name(e.get("entity")),
+        "control_id": e.get("control_id"),
+        "control_title": e.get("control_title"),
+        "severity": e.get("severity"),
+        "status": e.get("status"),
+        "ageing_bucket": e.get("ageing_bucket"),
+        "net_after_provision": e.get("net_after_provision") or 0,
+        "net_after_provision_fmt": fmt_inr(e.get("net_after_provision") or 0),
+        "risk_band": e.get("risk_band"),
+    }
+
+
+def _task_drill_row(t: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "id": t.get("id"),
+        "href": f"/tasks/{t.get('id')}",
+        "title": t.get("title"),
+        "department": t.get("department"),
+        "current_owner": t.get("current_owner"),
+        "status": t.get("status"),
+        "priority": t.get("priority"),
+        "sla_consumed_pct": t.get("sla_consumed_pct"),
+        "escalation_level": t.get("escalation_level"),
+        "exception_id": t.get("exception_id"),
+        "exception_href": f"/exceptions/{t.get('exception_id')}" if t.get("exception_id") else None,
+    }
+
+
+def build_cfo_insight_drill(section: str, key: str) -> Dict[str, Any]:
+    """Deepest drill payload for Key Findings / Control Gaps / Entity Concentration."""
+    ctx = _build_cfo_insights_context()
+    insights = _build_cfo_insights_fallback(ctx)
+    parties = considered_parties(STORE["parties"])
+    all_parties = STORE["parties"]
+    open_excs = [e for e in STORE["exceptions"] if e["status"] == "Open"]
+    tasks = STORE["tasks"]
+    section = (section or "").strip().lower()
+    key = (key or "").strip()
+
+    if section in ("key_findings", "key-findings"):
+        finding = next((f for f in insights["key_findings"] if f.get("id") == key), None)
+        if not finding and key == "custom":
+            finding = {
+                "id": "custom",
+                "title": "Finding",
+                "detail": "Custom insight",
+                "explanation": "Open exceptions for underlying cases.",
+                "list_href": "/exceptions?status=Open",
+            }
+        if not finding:
+            raise HTTPException(404, f"Unknown key finding: {key}")
+
+        rows: List[Dict[str, Any]] = []
+        row_kind = "parties"
+        if key == "net_after":
+            rows = [_party_drill_row(p) for p in sorted(parties, key=lambda x: -(x.get("net_after_provision") or 0))[:100]]
+        elif key == "ageing_360":
+            aged = [p for p in all_parties if (p.get("b_361_730") or 0) + (p.get("b_above_730") or 0) > 0]
+            rows = [_party_drill_row(p) for p in sorted(aged, key=lambda x: -((x.get("b_361_730") or 0) + (x.get("b_above_730") or 0)))[:100]]
+        elif key == "high_risk":
+            hr = [p for p in parties if p.get("risk_band") in ("Very High", "Critical")]
+            rows = [_party_drill_row(p) for p in sorted(hr, key=lambda x: -(x.get("net_after_provision") or 0))[:100]]
+        elif key == "evidence_gaps":
+            gap_parties = [
+                p for p in parties
+                if not (p.get("reason") or "").strip() or not (p.get("ia_remark") or "").strip()
+            ]
+            rows = [_party_drill_row(p) for p in sorted(gap_parties, key=lambda x: -(x.get("net_after_provision") or 0))[:100]]
+        elif key == "workflow_load":
+            row_kind = "exceptions"
+            rows = [_exception_drill_row(e) for e in sorted(open_excs, key=lambda x: -(x.get("net_after_provision") or 0))[:100]]
+        elif key == "sla_breached":
+            row_kind = "tasks"
+            breached = [t for t in tasks if (t.get("sla_consumed_pct") or 0) >= 100 and t.get("status") != "Closed"]
+            rows = [_task_drill_row(t) for t in breached[:100]]
+        elif key == "cfo_escalations":
+            row_kind = "tasks"
+            esc = [t for t in tasks if t.get("escalation_level") in ("L3", "L4", "L5") and t.get("status") != "Closed"]
+            rows = [_task_drill_row(t) for t in esc[:100]]
+        else:
+            row_kind = "exceptions"
+            rows = [_exception_drill_row(e) for e in open_excs[:100]]
+
+        return {
+            "section": "key_findings",
+            "section_label": "Key Findings",
+            "key": key,
+            "title": finding.get("title") or finding.get("id"),
+            "summary": finding.get("detail"),
+            "explanation": finding.get("explanation"),
+            "metric": finding.get("metric"),
+            "list_href": finding.get("list_href"),
+            "breadcrumb": ["CFO", "AI Insights", "Key Findings", finding.get("title") or key],
+            "row_kind": row_kind,
+            "rows": rows,
+            "total": len(rows),
+            "deepest_hint": (
+                "Click a row to open party / exception / task detail — the deepest assurance record."
+            ),
+        }
+
+    if section in ("control_gaps", "control-gaps"):
+        gap = next(
+            (
+                g for g in insights["control_gaps"]
+                if (g.get("control_id") or "") == key or (g.get("gap") or "") == key
+            ),
+            None,
+        )
+        if not gap:
+            # Fall back to live aggregation
+            live = [g for g in ctx["control_gaps"] if (g.get("control_id") or "") == key or (g.get("gap") or "") == key]
+            gap = live[0] if live else None
+        if not gap:
+            raise HTTPException(404, f"Unknown control gap: {key}")
+        cid = gap.get("control_id") or ""
+        title = gap.get("gap") or ""
+        matched = [
+            e for e in open_excs
+            if (cid and e.get("control_id") == cid) or (not cid and e.get("control_title") == title)
+        ]
+        lib = next((c for c in CONTROL_LIBRARY if c["id"] == cid), None)
+        return {
+            "section": "control_gaps",
+            "section_label": "Control Gaps",
+            "key": key,
+            "title": title,
+            "summary": f"{gap.get('count', len(matched))} open exceptions · {gap.get('severity', 'Medium')} severity",
+            "explanation": gap.get("explanation") or _control_gap_explanation(gap),
+            "metric": gap.get("count"),
+            "control_id": cid,
+            "control_group": gap.get("control_group") or (lib or {}).get("group"),
+            "library_severity": (lib or {}).get("severity"),
+            "list_href": gap.get("list_href") or (
+                f"/exceptions?status=Open&control_id={cid}" if cid else f"/exceptions?status=Open&control_title={title}"
+            ),
+            "breadcrumb": ["CFO", "AI Insights", "Control Gaps", title],
+            "row_kind": "exceptions",
+            "rows": [_exception_drill_row(e) for e in sorted(matched, key=lambda x: -(x.get("net_after_provision") or 0))],
+            "total": len(matched),
+            "deepest_hint": "Open an exception for control failure detail, then jump to the party record.",
+        }
+
+    if section in ("concentration", "entity_concentration", "entity-concentration"):
+        row = next(
+            (
+                c for c in insights["concentration"]
+                if (c.get("entity_code") or "") == key or (c.get("entity") or "") == key
+            ),
+            None,
+        )
+        if not row:
+            live = next((e for e in ctx["top_entities"] if e.get("entity") == key), None)
+            if live:
+                row = {
+                    "entity_code": live["entity"],
+                    "entity": live["entity_name"],
+                    "entity_name": live["entity_name"],
+                    "net_after": live["net_after_fmt"],
+                    "share_pct": live["share_pct"],
+                    "high_risk": live["high_risk_cases"],
+                    "parties": live.get("parties"),
+                    "explanation": _entity_concentration_explanation(live, ctx["portfolio"]["net_after_provision"]),
+                    "list_href": f"/parties?entity={live['entity']}",
+                }
+        if not row:
+            raise HTTPException(404, f"Unknown entity concentration: {key}")
+        code = row.get("entity_code") or key
+        entity_parties = [p for p in parties if p.get("entity") == code]
+        return {
+            "section": "concentration",
+            "section_label": "Entity Concentration",
+            "key": code,
+            "title": row.get("entity_name") or row.get("entity") or code,
+            "summary": (
+                f"{row.get('net_after')} net after provision · {row.get('share_pct')}% of portfolio · "
+                f"{row.get('high_risk', 0)} high-risk"
+            ),
+            "explanation": row.get("explanation") or _entity_concentration_explanation(
+                {
+                    "entity_name": row.get("entity_name") or row.get("entity"),
+                    "share_pct": row.get("share_pct"),
+                    "net_after_fmt": row.get("net_after"),
+                    "high_risk_cases": row.get("high_risk"),
+                    "parties": row.get("parties"),
+                },
+                ctx["portfolio"]["net_after_provision"],
+            ),
+            "metric": row.get("net_after"),
+            "list_href": row.get("list_href") or f"/parties?entity={code}",
+            "breadcrumb": ["CFO", "AI Insights", "Entity Concentration", row.get("entity_name") or code],
+            "row_kind": "parties",
+            "rows": [_party_drill_row(p) for p in sorted(entity_parties, key=lambda x: -(x.get("net_after_provision") or 0))],
+            "total": len(entity_parties),
+            "deepest_hint": "Open a party for ageing buckets, exceptions, tasks, and evidence — the deepest level.",
+        }
+
+    raise HTTPException(400, f"Unknown section: {section}")
+
 
 # ---------------- API: Auth ----------------
 class LoginIn(BaseModel):
@@ -1896,11 +2454,20 @@ def failed_controls():
 
 # ---------------- API: Exceptions ----------------
 @api.get("/exceptions")
-def list_exceptions(severity: Optional[str] = None, entity: Optional[str] = None, status: Optional[str] = None, limit: int = 500):
+def list_exceptions(
+    severity: Optional[str] = None,
+    entity: Optional[str] = None,
+    status: Optional[str] = None,
+    control_id: Optional[str] = None,
+    control_title: Optional[str] = None,
+    limit: int = 500,
+):
     items = STORE["exceptions"]
     if severity: items = [e for e in items if e["severity"] == severity]
     if entity: items = [e for e in items if e["entity"] == entity]
     if status: items = [e for e in items if e["status"] == status]
+    if control_id: items = [e for e in items if e.get("control_id") == control_id]
+    if control_title: items = [e for e in items if e.get("control_title") == control_title]
     return {"items": items[:limit], "total": len(items)}
 
 @api.get("/exceptions/{eid}")
@@ -2649,58 +3216,75 @@ def ai_prompts(user=Depends(current_user)):
 
 @api.post("/ai/narrative")
 async def ai_narrative(payload: Dict[str, Any], user=Depends(current_user)):
+    """
+    CFO structured insights.
+
+    Fast by default: builds a grounded deterministic briefing from live store data
+    (sub-second). Pass use_llm=true to optionally polish via Mistral (slower).
+    """
     context = payload.get("context", "CFO Command Center")
     metrics = payload.get("metrics") or {}
+    # Default fast path — LLM adds latency (~5–25s) and is normalized back onto
+    # the same deterministic scaffold anyway.
+    use_llm = bool(payload.get("use_llm"))
     ctx = _build_cfo_insights_context(metrics if metrics else None)
     prompt_meta = get_prompt("ai.narrative")
 
-    sys = (
-        "You are the CFO's receivables assurance copilot for a listed mall operator in India. "
-        "Using ONLY the factual snapshot provided, produce structured executive insights. "
-        "Do NOT invent numbers, entities, or parties — use exact values from the snapshot. "
-        "Never calculate or alter financial totals. "
-        "Respond ONLY as JSON with these keys:\n"
-        "headline (1 sentence, max 45 words),\n"
-        "exposure (object: reuse portfolio fields from snapshot as formatted strings/numbers),\n"
-        "workflow_status (object: reuse workflow fields),\n"
-        "key_findings (array of 4-6 precise bullet strings with ₹ amounts and counts),\n"
-        "concentration (array up to 5: entity, net_after, high_risk, share_pct),\n"
-        "top_parties (array up to 3: party, entity, risk_band, net_after_provision_fmt, ia_remark),\n"
-        "control_gaps (array up to 5: gap, count, severity),\n"
-        "dept_sla_breaches (array: department, count),\n"
-        "priority_actions (array of 3-5: priority P1/P2/P3, action, owner, metric),\n"
-        "cfo_attention (1 sentence on what the CFO must act on today)."
-    )
-    usr = f"Context: {context}\nFactual snapshot:\n{json.dumps(ctx, default=str)[:6000]}"
-    content, prov = await complete_chat(
-        [{"role": "system", "content": sys}, {"role": "user", "content": usr}],
-        prompt_id="ai.narrative",
-        json_mode=True,
-    )
-
     insights = _build_cfo_insights_fallback(ctx)
+    prov = make_provenance(
+        prompt_id="ai.narrative",
+        source="deterministic",
+        model=None,
+        extra={"mode": "fast"} if not use_llm else None,
+    )
     source = "deterministic"
-    if content:
-        try:
-            parsed = json.loads(content)
-            if isinstance(parsed, dict):
-                insights = _normalize_cfo_insights(parsed, ctx)
-                source = prov.get("source") or "mistral"
-        except Exception:
-            logging.warning("CFO insights JSON parse failed; using deterministic fallback")
-            prov = make_provenance(
-                prompt_id="ai.narrative",
-                source="deterministic",
-                model=prov.get("model"),
-                extra={"llm_error": "json_parse"},
-            )
-            source = "deterministic"
-    else:
-        prov = make_provenance(prompt_id="ai.narrative", source="deterministic", model=None)
-        source = "deterministic"
 
-    if source == "deterministic" and prov.get("source") != "deterministic":
-        prov = make_provenance(prompt_id="ai.narrative", source="deterministic", model=prov.get("model"))
+    if use_llm:
+        sys = (
+            "You are the CFO's receivables assurance copilot for a listed mall operator in India. "
+            "Using ONLY the factual snapshot provided, produce structured executive insights. "
+            "Do NOT invent numbers, entities, or parties — use exact values from the snapshot. "
+            "Never calculate or alter financial totals. "
+            "Respond ONLY as JSON with these keys:\n"
+            "headline (1 sentence, max 45 words),\n"
+            "exposure (object: reuse portfolio fields from snapshot as formatted strings/numbers),\n"
+            "workflow_status (object: reuse workflow fields),\n"
+            "key_findings (array of 4-6 precise bullet strings with ₹ amounts and counts),\n"
+            "concentration (array up to 5: entity, net_after, high_risk, share_pct),\n"
+            "top_parties (array up to 3: party, entity, risk_band, net_after_provision_fmt, ia_remark),\n"
+            "control_gaps (array up to 5: gap, count, severity),\n"
+            "dept_sla_breaches (array: department, count),\n"
+            "priority_actions (array of 3-5: priority P1/P2/P3, action, owner, metric),\n"
+            "cfo_attention (1 sentence on what the CFO must act on today)."
+        )
+        usr = f"Context: {context}\nFactual snapshot:\n{json.dumps(ctx, default=str)[:6000]}"
+        content, llm_prov = await complete_chat(
+            [{"role": "system", "content": sys}, {"role": "user", "content": usr}],
+            prompt_id="ai.narrative",
+            json_mode=True,
+        )
+        prov = llm_prov
+        if content:
+            try:
+                parsed = json.loads(content)
+                if isinstance(parsed, dict):
+                    insights = _normalize_cfo_insights(parsed, ctx)
+                    source = prov.get("source") or "mistral"
+            except Exception:
+                logging.warning("CFO insights JSON parse failed; using deterministic fallback")
+                prov = make_provenance(
+                    prompt_id="ai.narrative",
+                    source="deterministic",
+                    model=prov.get("model"),
+                    extra={"llm_error": "json_parse"},
+                )
+                source = "deterministic"
+        else:
+            prov = make_provenance(prompt_id="ai.narrative", source="deterministic", model=None)
+            source = "deterministic"
+
+        if source == "deterministic" and prov.get("source") != "deterministic":
+            prov = make_provenance(prompt_id="ai.narrative", source="deterministic", model=prov.get("model"))
 
     narrative = insights["headline"]
     insights["provenance"] = prov
@@ -2709,7 +3293,18 @@ async def ai_narrative(payload: Dict[str, Any], user=Depends(current_user)):
         "insights": insights,
         "provenance": prov,
         "prompt_version": prompt_meta["version"],
+        "mode": "llm" if use_llm and source != "deterministic" else "fast",
     }
+
+
+@api.get("/ai/insights/drill")
+def ai_insights_drill(
+    section: str,
+    key: str,
+    user=Depends(current_user),
+):
+    """Deepest-level drill for CFO AI Insights sections."""
+    return build_cfo_insight_drill(section, key)
 
 
 @api.post("/ai/risk-summary")

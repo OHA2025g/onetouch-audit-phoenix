@@ -41,13 +41,13 @@ export default function NetExposure() {
           searchKeys={["party", "entity"]}
           columns={[
             { key: "party", label: "Party", render: r => <span className="font-medium">{r.party}</span>, sortable: true },
-            { key: "entity", label: "Entity", render: r => <span className="text-sm text-slate-700">{entityName(r)}</span> },
+            { key: "entity", label: "Entity", render: r => <span className="text-sm text-foreground/80">{entityName(r)}</span> },
             { key: "total", label: "Total", align: "right", render: r => fmtINR(r.total), sortable: true },
             { key: "prepayment", label: "Prepay", align: "right", render: r => fmtINR(r.prepayment) },
             { key: "security_deposit", label: "SD", align: "right", render: r => fmtINR(r.security_deposit) },
-            { key: "net_os", label: "Net O/s", align: "right", render: r => <span className="text-amber-700">{fmtINR(r.net_os)}</span>, sortable: true },
+            { key: "net_os", label: "Net O/s", align: "right", render: r => <span className="text-warn">{fmtINR(r.net_os)}</span>, sortable: true },
             { key: "provision", label: "Provision", align: "right", render: r => fmtINR(r.provision) },
-            { key: "net_after_provision", label: "Net After Prov.", align: "right", render: r => <span className="font-medium text-red-700">{fmtINR(r.net_after_provision)}</span>, sortable: true },
+            { key: "net_after_provision", label: "Net After Prov.", align: "right", render: r => <span className="font-medium text-crit">{fmtINR(r.net_after_provision)}</span>, sortable: true },
           ]}
           initialSort={{ key: "net_after_provision", dir: "desc" }}
         />

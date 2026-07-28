@@ -35,7 +35,7 @@ export default function OidcComplete() {
 
   return (
     <div className="min-h-screen bg-grid flex items-center justify-center">
-      <div className="mono text-[11px] uppercase tracking-wider text-slate-500">
+      <div className="mono text-[11px] uppercase tracking-wider text-muted-foreground">
         Completing SSO sign-in…
       </div>
     </div>

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "@/lib/api";
-import { Card, SectionHeader } from "@/components/Atoms";
+import { Card, SectionHeader, EmptyState } from "@/components/Atoms";
 import { Sparkles, Play } from "lucide-react";
 import { toast } from "sonner";
 
@@ -49,14 +49,14 @@ export default function NbaQueue() {
         title="NBA recommendations"
         right={
           <div className="flex gap-2">
-            <Link to="/agents?agent=nba&section=remediation" className="mono text-[11px] uppercase border border-slate-300 px-3 py-2">
+            <Link to="/agents?agent=nba&section=remediation" className="mono text-[11px] uppercase border border-border px-3 py-2">
               Agent
             </Link>
             <button
               type="button"
               disabled={busy}
               onClick={recommend}
-              className="mono text-[11px] uppercase bg-slate-900 text-white px-3 py-2 inline-flex items-center gap-1"
+              className="mono text-[11px] uppercase bg-primary text-primary-foreground px-3 py-2 inline-flex items-center gap-1"
             >
               <Sparkles size={12} /> {busy ? "Running…" : "Recommend batch"}
             </button>
@@ -64,7 +64,7 @@ export default function NbaQueue() {
         }
       />
 
-      <p className="text-sm text-slate-600 max-w-3xl">
+      <p className="text-sm text-muted-foreground max-w-3xl">
         Deterministic policy picks action, owner, due date, channel, and template. Execute is HITL -
         posts a comment and may escalate, request evidence, or open a dunning draft.
       </p>
@@ -75,7 +75,7 @@ export default function NbaQueue() {
             key={s}
             type="button"
             onClick={() => setStatus(s)}
-            className={`mono text-[10px] uppercase px-3 py-1.5 border ${status === s ? "border-blue-700 bg-blue-50" : "border-slate-200"}`}
+            className={`mono text-[10px] uppercase px-3 py-1.5 border ${status === s ? "border-primary bg-primary/5" : "border-border"}`}
           >
             {s}
           </button>
@@ -98,8 +98,14 @@ export default function NbaQueue() {
           <tbody>
             {items.length === 0 ? (
               <tr>
-                <td colSpan={7} className="text-center py-8 mono text-[10px] uppercase text-slate-400">
-                  No recommendations - run batch
+                <td colSpan={7} className="p-0">
+                  <EmptyState
+                    title="No recommendations yet"
+                    hint="Run a recommend batch to propose next-best actions for open tasks."
+                    actionLabel="Recommend batch"
+                    action={recommend}
+                    className="py-8"
+                  />
                 </td>
               </tr>
             ) : (
@@ -107,16 +113,16 @@ export default function NbaQueue() {
                 <tr key={r.id}>
                   <td>
                     <div className="mono text-[10px] uppercase font-medium">{r.action_type}</div>
-                    <div className="mono text-[10px] text-slate-500">{r.template_key}</div>
+                    <div className="mono text-[10px] text-muted-foreground">{r.template_key}</div>
                   </td>
                   <td>
                     <div className="text-sm font-medium">{r.party}</div>
-                    <Link to={`/tasks/${r.task_id}`} className="mono text-xs text-blue-700">{r.task_id}</Link>
+                    <Link to={`/tasks/${r.task_id}`} className="mono text-xs text-primary">{r.task_id}</Link>
                   </td>
                   <td className="text-sm">{r.owner_role}</td>
                   <td className="mono text-xs">{r.due_date}</td>
                   <td className="mono text-xs tabular-nums">{Math.round((r.confidence || 0) * 100)}%</td>
-                  <td className="text-xs text-slate-600 max-w-xs">{r.rationale}</td>
+                  <td className="text-xs text-muted-foreground max-w-xs">{r.rationale}</td>
                   <td className="text-right">
                     {r.status === "proposed" && (
                       <button

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useAuth } from "../lib/auth";
 import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
+import { PrimaryButton } from "../components/Atoms";
 
 const QUICK = [
   { email: "cfo@onetouch.audit", role: "CFO", name: "Marion Acheson" },
@@ -39,16 +40,17 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-grid flex">
-      <div className="w-full max-w-[1200px] mx-auto grid grid-cols-1 lg:grid-cols-5 gap-0 self-center">
+    <div className="min-h-screen bg-app flex">
+      <div className="w-full max-w-[1200px] mx-auto grid grid-cols-1 lg:grid-cols-5 gap-0 self-center fade-up">
         <div className="lg:col-span-3 p-10 lg:p-16">
-          <div className="mono text-[10px] uppercase tracking-[0.2em] text-emerald-700 flex items-center gap-1.5 mb-8">
-            <span className="inline-block w-1.5 h-1.5 bg-emerald-500 rounded-full pulse-dot"/> ENTERPRISE · LIVE
+          <div className="font-serif-display text-2xl text-ink mb-8">OneTouch</div>
+          <div className="mono text-[10px] uppercase tracking-[0.2em] text-accent flex items-center gap-1.5 mb-6">
+            <span className="inline-block w-1.5 h-1.5 bg-accent rounded-full pulse-dot"/> ENTERPRISE · LIVE
           </div>
-          <h1 className="font-serif-display text-[64px] leading-[0.95] tracking-tight">
-            Receivables<br/>Assurance &<br/><span className="text-blue-700">Action</span> Command.
+          <h1 className="font-serif-display text-[52px] sm:text-[64px] leading-[0.95] tracking-tight text-ink">
+            Receivables<br/>Assurance &<br/><span className="text-primary">Action</span> Command.
           </h1>
-          <p className="text-slate-600 mt-6 max-w-md text-[15px] leading-relaxed">
+          <p className="text-muted-foreground mt-6 max-w-md text-[15px] leading-relaxed">
             CFO-grade exposure control tower. Continuous control testing, exception routing, SLA-bound remediation, AI evidence review and audit committee reporting - one workspace.
           </p>
           <div className="mt-10 grid grid-cols-3 gap-6 max-w-md">
@@ -57,34 +59,36 @@ export default function Login() {
             <Stat label="Action posture" value="HITL"/>
           </div>
         </div>
-        <div className="lg:col-span-2 p-10 lg:p-12 bg-white border-l border-slate-200">
+        <div className="lg:col-span-2 p-10 lg:p-12 bg-card border-l border-border shadow-sm">
           <div className="eyebrow mb-2">Sign in</div>
-          <h2 className="text-2xl font-medium tracking-tight mb-6">Access the platform</h2>
+          <h2 className="text-2xl font-medium tracking-tight mb-6 text-ink">Access the platform</h2>
           <form onSubmit={submit} className="space-y-4" data-testid="login-form">
             <Field label="Work email">
-              <input data-testid="login-email" value={email} onChange={e => setEmail(e.target.value)} className="w-full border border-slate-300 px-3 py-2 text-sm focus:border-blue-700 outline-none"/>
+              <input data-testid="login-email" value={email} onChange={e => setEmail(e.target.value)} className="w-full border border-border bg-background px-3 py-2.5 text-sm focus:border-primary outline-none transition-colors"/>
             </Field>
             <Field label="Password">
-              <input data-testid="login-password" type="password" value={password} onChange={e => setPassword(e.target.value)} className="w-full border border-slate-300 px-3 py-2 text-sm focus:border-blue-700 outline-none"/>
+              <input data-testid="login-password" type="password" value={password} onChange={e => setPassword(e.target.value)} className="w-full border border-border bg-background px-3 py-2.5 text-sm focus:border-primary outline-none transition-colors"/>
             </Field>
-            {err && <div className="mono text-[11px] text-red-600 uppercase">{err}</div>}
-            <button data-testid="login-submit" disabled={loading} className="w-full bg-blue-700 hover:bg-blue-800 text-white text-sm py-2.5 mono uppercase tracking-wider">{loading ? "Signing in…" : "Sign in →"}</button>
+            {err && <div className="mono text-[11px] text-crit uppercase">{err}</div>}
+            <PrimaryButton data-testid="login-submit" disabled={loading} type="submit" className="w-full py-2.5">
+              {loading ? "Signing in…" : "Sign in →"}
+            </PrimaryButton>
           </form>
           {oidcEnabled && (
             <div className="mt-4">
               <div className="flex items-center gap-2 my-3">
-                <div className="flex-1 h-px bg-slate-200" />
-                <span className="mono text-[10px] uppercase text-slate-400">or</span>
-                <div className="flex-1 h-px bg-slate-200" />
+                <div className="flex-1 h-px bg-border" />
+                <span className="mono text-[10px] uppercase text-muted-foreground">or</span>
+                <div className="flex-1 h-px bg-border" />
               </div>
               <a
                 href="/api/auth/oidc/login"
                 data-testid="login-sso"
-                className="block w-full text-center border border-slate-300 hover:border-blue-700 hover:bg-blue-50/40 text-sm py-2.5 mono uppercase tracking-wider"
+                className="block w-full text-center border border-border hover:border-primary hover:bg-secondary/50 text-sm py-2.5 mono uppercase tracking-wider transition-colors"
               >
                 Sign in with SSO
               </a>
-              <div className="mono text-[10px] text-slate-400 mt-2 uppercase">Keycloak OIDC · staging</div>
+              <div className="mono text-[10px] text-muted-foreground mt-2 uppercase">Keycloak OIDC · staging</div>
             </div>
           )}
           {demoEnabled && (
@@ -96,14 +100,14 @@ export default function Login() {
                     key={q.email}
                     data-testid={`quick-login-${q.role.replace(/\s+/g, '-').toLowerCase()}`}
                     onClick={async () => { await demoLogin(q.email); nav("/workspace"); }}
-                    className="text-left border border-slate-200 px-3 py-2 hover:border-blue-700 hover:bg-blue-50/30"
+                    className="text-left border border-border bg-background px-3 py-2 hover:border-primary/50 hover:bg-secondary/40 transition-colors"
                   >
-                    <div className="mono text-[10px] uppercase text-slate-500">{q.role}</div>
-                    <div className="text-xs mt-0.5">{q.name}</div>
+                    <div className="mono text-[10px] uppercase text-muted-foreground">{q.role}</div>
+                    <div className="text-xs mt-0.5 text-ink">{q.name}</div>
                   </button>
                 ))}
               </div>
-              <div className="mono text-[10px] text-slate-400 mt-6 uppercase">Demo mode - passwordless quick roles</div>
+              <div className="mono text-[10px] text-muted-foreground mt-6 uppercase">Demo mode - passwordless quick roles</div>
             </>
           )}
         </div>
@@ -121,6 +125,6 @@ const Field = ({ label, children }) => (
 const Stat = ({ label, value }) => (
   <div>
     <div className="eyebrow">{label}</div>
-    <div className="font-serif-display text-2xl mt-1">{value}</div>
+    <div className="font-serif-display text-2xl mt-1 text-ink">{value}</div>
   </div>
 );

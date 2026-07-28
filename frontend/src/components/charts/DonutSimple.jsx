@@ -1,7 +1,15 @@
 import React from "react";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from "recharts";
 
-const PALETTE = ["#1d4ed8", "#f59e0b", "#dc2626", "#059669", "#7c3aed", "#0891b2", "#64748b"];
+const PALETTE = [
+  "hsl(var(--chart-1))",
+  "hsl(var(--chart-3))",
+  "hsl(var(--chart-5))",
+  "hsl(var(--chart-4))",
+  "hsl(var(--chart-2))",
+  "hsl(var(--info))",
+  "hsl(var(--muted-foreground))",
+];
 
 export function DonutSimple({ series = [], height = 260 }) {
   const data = series.filter((s) => (s.value || 0) > 0);

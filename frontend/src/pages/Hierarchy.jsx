@@ -15,12 +15,12 @@ export default function Hierarchy() {
         <CardHeader eyebrow="Chain" title="CFO → Department Head → Team Lead → Delegate"/>
         <div className="p-5 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           {["CFO","Department Head","Team Lead","Delegate"].map(r => (
-            <div key={r} className="border border-slate-200 p-4">
+            <div key={r} className="border border-border p-4">
               <div className="eyebrow mb-2">{r}</div>
               {d.users_by_role[r]?.map(u => (
-                <div key={u.id} className="text-sm py-1 border-b border-slate-100 last:border-b-0">
+                <div key={u.id} className="text-sm py-1 border-b border-border last:border-b-0">
                   <div className="font-medium">{u.name}</div>
-                  <div className="mono text-[10px] uppercase text-slate-500">{u.department}</div>
+                  <div className="mono text-[10px] uppercase text-muted-foreground">{u.department}</div>
                 </div>
               ))}
             </div>

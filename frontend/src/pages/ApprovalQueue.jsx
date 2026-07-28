@@ -55,7 +55,7 @@ export default function ApprovalQueue() {
         eyebrow="Action Command Center"
         title="Approval Queue"
         right={
-          <span className="mono text-[11px] uppercase text-slate-500">
+          <span className="mono text-[11px] uppercase text-muted-foreground">
             {items.length} tasks · {agentItems.length} agent actions
           </span>
         }
@@ -68,14 +68,14 @@ export default function ApprovalQueue() {
               <div className="eyebrow flex items-center gap-1"><Bot size={11} /> Agent HITL</div>
               <div className="font-medium text-sm">Proposed agent actions</div>
             </div>
-            <Link to="/agents" className="mono text-[10px] uppercase text-blue-700">Workbench →</Link>
+            <Link to="/agents" className="mono text-[10px] uppercase text-primary">Workbench →</Link>
           </div>
           <div className="space-y-2">
             {agentItems.map((a) => (
-              <div key={`${a.run_id}-${a.id}`} className="border border-slate-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+              <div key={`${a.run_id}-${a.id}`} className="border border-border px-3 py-2 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="text-sm font-medium">{a.title}</div>
-                  <div className="mono text-[10px] text-slate-500">{a.agent} · {a.run_id} · {a.tool}</div>
+                  <div className="mono text-[10px] text-muted-foreground">{a.agent} · {a.run_id} · {a.tool}</div>
                 </div>
                 <div className="flex gap-2">
                   <button
@@ -90,7 +90,7 @@ export default function ApprovalQueue() {
                     type="button"
                     disabled={busy}
                     onClick={() => rejectOne(a.run_id, a.id)}
-                    className="mono text-[10px] uppercase border border-slate-300 px-2 py-1 inline-flex items-center gap-1"
+                    className="mono text-[10px] uppercase border border-border px-2 py-1 inline-flex items-center gap-1"
                   >
                     <XCircle size={10} /> Reject
                   </button>
@@ -117,7 +117,7 @@ export default function ApprovalQueue() {
               label: "Evidence Score",
               align: "right",
               render: (r) => (
-                <span className={r.evidence_sufficiency_score >= 70 ? "text-emerald-700" : "text-amber-700"}>
+                <span className={r.evidence_sufficiency_score >= 70 ? "text-good" : "text-warn"}>
                   {r.evidence_sufficiency_score}/100
                 </span>
               ),

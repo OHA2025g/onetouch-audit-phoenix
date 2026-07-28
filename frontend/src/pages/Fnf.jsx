@@ -16,12 +16,12 @@ export default function Fnf() {
         eyebrow="Leasing"
         title="Brand Exit / F&F Tracker"
         right={
-          <Link to="/exits" className="mono text-[11px] uppercase border border-slate-300 px-3 py-2">
+          <Link to="/exits" className="mono text-[11px] uppercase border border-border px-3 py-2">
             Structured cases →
           </Link>
         }
       />
-      <p className="text-sm text-slate-600 -mt-2">
+      <p className="text-sm text-muted-foreground -mt-2">
         Keyword exposure list. Prefer{" "}
         <Link className="underline" to="/exits">structured exit cases</Link>{" "}
         with frozen dues snapshot and close checklist.
@@ -34,7 +34,7 @@ export default function Fnf() {
         <DataTable testidPrefix="fnf" rows={d.cases} searchKeys={["party","entity"]}
           columns={[
             { key: "party", label: "Party", render: r => <span className="font-medium">{r.party}</span> },
-            { key: "entity", label: "Entity", render: r => <span className="text-sm text-slate-700">{entityName(r)}</span> },
+            { key: "entity", label: "Entity", render: r => <span className="text-sm text-foreground/80">{entityName(r)}</span> },
             { key: "risk_band", label: "Risk", render: r => <RiskBadge band={r.risk_band}/> },
             { key: "net_after_provision", label: "Net After Prov.", align: "right", render: r => fmtINR(r.net_after_provision), sortable: true },
             { key: "ia_remark", label: "Status", render: r => <span className="text-xs">{r.ia_remark}</span> },

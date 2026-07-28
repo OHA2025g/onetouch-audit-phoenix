@@ -53,14 +53,14 @@ export default function Forecast() {
         title="Cash Recovery Forecast"
         right={
           <div className="flex gap-2">
-            <Link to="/agents?agent=forecast&section=reporting" className="mono text-[11px] uppercase border border-slate-300 px-3 py-2">
+            <Link to="/agents?agent=forecast&section=reporting" className="mono text-[11px] uppercase border border-border px-3 py-2">
               Agent
             </Link>
             <button
               type="button"
               disabled={busy}
               onClick={run}
-              className="mono text-[11px] uppercase bg-slate-900 text-white px-3 py-2 inline-flex items-center gap-1"
+              className="mono text-[11px] uppercase bg-primary text-primary-foreground px-3 py-2 inline-flex items-center gap-1"
             >
               <Sparkles size={12} /> {busy ? "Running…" : "Run scenarios"}
             </button>
@@ -68,7 +68,7 @@ export default function Forecast() {
         }
       />
 
-      <p className="text-sm text-slate-600 max-w-3xl">
+      <p className="text-sm text-muted-foreground max-w-3xl">
         Rules-based best / base / downside from ageing recovery curves × net OS. Backtest uses ≥12 months of
         recovery actuals (demo synthetic until ERP replaces them).
       </p>
@@ -79,7 +79,7 @@ export default function Forecast() {
 
       {forecast && (
         <>
-          <div className="mono text-[10px] uppercase text-slate-500 flex items-center gap-2">
+          <div className="mono text-[10px] uppercase text-muted-foreground flex items-center gap-2">
             {forecast.id} · {forecast.method} · as_of {forecast.as_of}
             <button type="button" onClick={load} className="inline-flex items-center gap-1 border px-2 py-0.5">
               <RefreshCw size={10} /> Refresh
@@ -95,8 +95,8 @@ export default function Forecast() {
               />
             ))}
           </div>
-          <Card className="p-4 text-xs text-slate-600" data-testid="forecast-backtest">
-            <div className="mono text-[10px] uppercase text-slate-500 mb-1">Backtest</div>
+          <Card className="p-4 text-xs text-muted-foreground" data-testid="forecast-backtest">
+            <div className="mono text-[10px] uppercase text-muted-foreground mb-1">Backtest</div>
             {backtest ? (
               <div className="space-y-2">
                 <p>
@@ -117,7 +117,7 @@ export default function Forecast() {
             )}
           </Card>
           <Card className="overflow-hidden">
-            <div className="mono text-[10px] uppercase text-slate-500 p-3 border-b">Top components (base)</div>
+            <div className="mono text-[10px] uppercase text-muted-foreground p-3 border-b">Top components (base)</div>
             <table className="tbl w-full">
               <thead>
                 <tr>

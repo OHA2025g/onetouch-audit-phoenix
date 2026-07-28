@@ -48,12 +48,12 @@ export default function EscalationCenter() {
               type="button"
               disabled={busy}
               onClick={runRemediation}
-              className="mono text-[10px] uppercase border border-slate-300 px-2.5 py-1.5 hover:border-blue-700 inline-flex items-center gap-1"
+              className="mono text-[10px] uppercase border border-border px-2.5 py-1.5 hover:border-primary inline-flex items-center gap-1"
               data-testid="escalation-remediation-agent"
             >
               <Bot size={11} /> {busy ? "Running…" : "Agent pack"}
             </button>
-            <span className="mono text-[11px] uppercase text-slate-500">{items.length} escalated</span>
+            <span className="mono text-[11px] uppercase text-muted-foreground">{items.length} escalated</span>
           </div>
         }
       />
@@ -65,16 +65,16 @@ export default function EscalationCenter() {
               <div className="eyebrow">Remediation Orchestrator</div>
               <div className="text-sm font-medium">{pack.brief}</div>
             </div>
-            <Link to={`/agents?agent=remediation`} className="mono text-[10px] uppercase text-blue-700">
+            <Link to={`/agents?agent=remediation`} className="mono text-[10px] uppercase text-primary">
               Open workbench →
             </Link>
           </div>
-          <ul className="list-disc pl-4 text-sm text-slate-700 space-y-1">
+          <ul className="list-disc pl-4 text-sm text-foreground/80 space-y-1">
             {(pack.insights || []).slice(0, 5).map((i) => (
               <li key={i}>{i}</li>
             ))}
           </ul>
-          <div className="mono text-[10px] text-slate-500">
+          <div className="mono text-[10px] text-muted-foreground">
             {(pack.proposed_actions || []).filter((a) => a.status === "pending").length} actions awaiting approval · {pack.id}
           </div>
         </Card>
@@ -97,7 +97,7 @@ export default function EscalationCenter() {
             {
               key: "escalation_level",
               label: "Level",
-              render: (r) => <span className="mono text-[11px] px-2 py-0.5 bg-red-50 text-red-700 uppercase">{r.escalation_level}</span>,
+              render: (r) => <span className="mono text-[11px] px-2 py-0.5 bg-red-50 text-crit uppercase">{r.escalation_level}</span>,
             },
             { key: "sla_consumed_pct", label: "SLA", render: (r) => <SLAIndicator pct={r.sla_consumed_pct} />, sortable: true },
           ]}

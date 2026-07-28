@@ -16,8 +16,8 @@ export default function FailedControls() {
           columns={[
             { key: "control_id", label: "Control", render: r => <span className="mono text-[11px] font-medium">{r.control_id}</span> },
             { key: "control_title", label: "Description" },
-            { key: "group", label: "Group", render: r => <span className="mono text-[10px] uppercase text-slate-600">{r.group}</span> },
-            { key: "count", label: "Exceptions", align: "right", render: r => <span className="text-red-600 font-medium">{r.count}</span>, sortable: true },
+            { key: "group", label: "Group", render: r => <span className="mono text-[10px] uppercase text-muted-foreground">{r.group}</span> },
+            { key: "count", label: "Exceptions", align: "right", render: r => <span className="text-crit font-medium">{r.count}</span>, sortable: true },
             { key: "exposure", label: "Net Exposure", align: "right", render: r => fmtINR(r.exposure), sortable: true },
           ]}
           initialSort={{ key: "count", dir: "desc" }}

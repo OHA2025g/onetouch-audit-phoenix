@@ -77,7 +77,7 @@ export function ChartPanel({ chart, onEntitySelect }) {
       body = <ParetoBar series={chart.series} valueIsMoney={looksMoney} onBarClick={onBar} />;
       break;
     default:
-      body = <div className="p-4 text-sm text-slate-500">Unsupported chart: {chart.type}</div>;
+      body = <div className="p-4 text-sm text-muted-foreground">Unsupported chart: {chart.type}</div>;
   }
 
   return (

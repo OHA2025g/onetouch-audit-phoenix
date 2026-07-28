@@ -32,9 +32,9 @@ export default function EntityExposure() {
             { key: "region", label: "Region", render: r => <span className="mono text-[11px] uppercase">{r.region}</span> },
             { key: "parties_count", label: "Parties", align: "right", sortable: true },
             { key: "total", label: "Total", align: "right", render: r => fmtINR(r.total), sortable: true },
-            { key: "exp_90", label: ">90d", align: "right", render: r => <span className="text-amber-700">{fmtINR(r.exp_90)}</span>, sortable: true },
+            { key: "exp_90", label: ">90d", align: "right", render: r => <span className="text-warn">{fmtINR(r.exp_90)}</span>, sortable: true },
             { key: "net_after_provision", label: "Net After Prov.", align: "right", render: r => <span className="font-medium">{fmtINR(r.net_after_provision)}</span>, sortable: true },
-            { key: "high_risk", label: "High Risk", align: "right", render: r => <span className="text-red-600 font-medium">{r.high_risk}</span>, sortable: true },
+            { key: "high_risk", label: "High Risk", align: "right", render: r => <span className="text-crit font-medium">{r.high_risk}</span>, sortable: true },
           ]}
           initialSort={{ key: "net_after_provision", dir: "desc" }}
           exportName="entity-exposure.csv"

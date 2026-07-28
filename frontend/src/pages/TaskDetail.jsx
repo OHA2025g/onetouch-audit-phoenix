@@ -128,16 +128,16 @@ export default function TaskDetail() {
 
   return (
     <div data-testid="task-detail" className="space-y-6 fade-up">
-      <Link to="/tasks/my" className="mono text-[11px] uppercase text-slate-500 flex items-center gap-1 hover:text-slate-900"><ArrowLeft size={11}/> Back</Link>
+      <Link to="/tasks/my" className="mono text-[11px] uppercase text-muted-foreground flex items-center gap-1 hover:text-ink"><ArrowLeft size={11}/> Back</Link>
 
       {/* Header */}
-      <div className="border-b border-slate-200 pb-5">
-        <div className="mono text-[11px] uppercase text-slate-500 mb-1">{t.id} · linked to {t.exception_id}</div>
+      <div className="border-b border-border pb-5">
+        <div className="mono text-[11px] uppercase text-muted-foreground mb-1">{t.id} · linked to {t.exception_id}</div>
         <div className="flex items-end justify-between gap-4 flex-wrap">
           <h1 className="font-serif-display text-3xl tracking-tight max-w-3xl">{t.title}</h1>
           <div className="flex items-center gap-2"><RiskBadge band={t.risk_level}/><SeverityBadge sev={t.severity}/><StatusPill status={t.status}/></div>
         </div>
-        <p className="text-slate-600 text-sm mt-3 max-w-3xl">{t.description}</p>
+        <p className="text-muted-foreground text-sm mt-3 max-w-3xl">{t.description}</p>
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -152,25 +152,25 @@ export default function TaskDetail() {
         <div className="flex items-center gap-3">
           <Eyebrow>SLA Timeline</Eyebrow>
           <div className="w-48"><SLAIndicator pct={t.sla_consumed_pct} escalation={t.escalation_level}/></div>
-          <span className="mono text-[10px] text-slate-500 uppercase">Due {new Date(t.sla_due).toLocaleDateString("en-IN")}</span>
+          <span className="mono text-[10px] text-muted-foreground uppercase">Due {new Date(t.sla_due).toLocaleDateString("en-IN")}</span>
         </div>
         <div className="flex items-center gap-2">
           <button onClick={escalate} className="mono text-[10px] uppercase border border-red-300 text-red-700 px-2 py-1.5 hover:bg-red-50 flex items-center gap-1" data-testid="task-escalate"><AlertTriangle size={11}/> Escalate</button>
-          <button onClick={recommendNba} className="mono text-[10px] uppercase border border-slate-300 px-2 py-1.5 hover:border-blue-700 flex items-center gap-1" data-testid="task-nba"><Sparkles size={11}/> NBA</button>
+          <button onClick={recommendNba} className="mono text-[10px] uppercase border border-border px-2 py-1.5 hover:border-primary flex items-center gap-1" data-testid="task-nba"><Sparkles size={11}/> NBA</button>
           {t.status !== "Closed" && <>
-            <button onClick={() => updateStatus("In Review")} className="mono text-[10px] uppercase border border-slate-300 px-2 py-1.5 hover:border-blue-700" data-testid="task-submit-review">Submit for Review</button>
+            <button onClick={() => updateStatus("In Review")} className="mono text-[10px] uppercase border border-border px-2 py-1.5 hover:border-primary" data-testid="task-submit-review">Submit for Review</button>
             <button onClick={() => updateStatus("Closed")} className="mono text-[10px] uppercase bg-emerald-600 text-white px-2 py-1.5 hover:bg-emerald-700 flex items-center gap-1" data-testid="task-close"><CheckCircle2 size={11}/> Close Task</button>
           </>}
-          {t.status === "Closed" && <button onClick={() => updateStatus("Open")} className="mono text-[10px] uppercase border border-amber-300 text-amber-700 px-2 py-1.5 hover:bg-amber-50" data-testid="task-reopen">Reopen</button>}
+          {t.status === "Closed" && <button onClick={() => updateStatus("Open")} className="mono text-[10px] uppercase border border-amber-300 text-warn px-2 py-1.5 hover:bg-amber-50" data-testid="task-reopen">Reopen</button>}
         </div>
       </Card>
 
       {nbaHint && (
-        <Card className="p-4 flex items-center justify-between gap-3 flex-wrap border-blue-200 bg-blue-50/40" data-testid="task-nba-hint">
+        <Card className="p-4 flex items-center justify-between gap-3 flex-wrap border-blue-200 bg-primary/5/40" data-testid="task-nba-hint">
           <div className="text-sm">
-            <span className="mono text-[10px] uppercase text-slate-500">NBA · {nbaHint.id}</span>
+            <span className="mono text-[10px] uppercase text-muted-foreground">NBA · {nbaHint.id}</span>
             <div className="font-medium mt-0.5">{nbaHint.action_type} → {nbaHint.owner_role} · due {nbaHint.due_date}</div>
-            <div className="text-xs text-slate-600 mt-1">{nbaHint.rationale}</div>
+            <div className="text-xs text-muted-foreground mt-1">{nbaHint.rationale}</div>
           </div>
           {nbaHint.status === "proposed" && (
             <button type="button" onClick={executeNba} className="mono text-[10px] uppercase bg-emerald-600 text-white px-3 py-1.5">Execute</button>
@@ -204,7 +204,7 @@ export default function TaskDetail() {
                 type="date"
                 value={ptp.promised_date}
                 onChange={(e) => setPtp({ ...ptp, promised_date: e.target.value })}
-                className="w-full border border-slate-200 px-2 py-1.5 text-xs"
+                className="w-full border border-border px-2 py-1.5 text-xs"
                 data-testid="ptp-date"
               />
               <input
@@ -212,31 +212,31 @@ export default function TaskDetail() {
                 value={ptp.promised_amount}
                 onChange={(e) => setPtp({ ...ptp, promised_amount: e.target.value })}
                 placeholder="Amount (INR)"
-                className="w-full border border-slate-200 px-2 py-1.5 text-xs"
+                className="w-full border border-border px-2 py-1.5 text-xs"
                 data-testid="ptp-amount"
               />
               <select
                 value={ptp.channel}
                 onChange={(e) => setPtp({ ...ptp, channel: e.target.value })}
-                className="w-full border border-slate-200 px-2 py-1.5 text-xs mono uppercase"
+                className="w-full border border-border px-2 py-1.5 text-xs mono uppercase"
               >
                 {["verbal", "email", "whatsapp", "meeting"].map((c) => <option key={c}>{c}</option>)}
               </select>
-              <button type="button" onClick={capturePtp} className="w-full mono text-[10px] uppercase bg-slate-900 text-white px-2 py-1.5" data-testid="ptp-capture">
+              <button type="button" onClick={capturePtp} className="w-full mono text-[10px] uppercase bg-primary text-primary-foreground px-2 py-1.5" data-testid="ptp-capture">
                 Capture PTP
               </button>
-              <button type="button" onClick={extractPtp} className="w-full mono text-[10px] uppercase border border-slate-300 px-2 py-1.5" data-testid="ptp-extract">
+              <button type="button" onClick={extractPtp} className="w-full mono text-[10px] uppercase border border-border px-2 py-1.5" data-testid="ptp-extract">
                 Extract from comments
               </button>
               {promises.length > 0 && (
-                <div className="space-y-1 pt-2 border-t border-slate-100">
+                <div className="space-y-1 pt-2 border-t border-border">
                   {promises.map((p) => (
                     <div key={p.id} className="mono text-[10px] uppercase flex justify-between gap-2">
                       <span>{p.promised_date}</span>
                       <span className={p.status === "broken" ? "text-red-700" : ""}>{p.status}</span>
                     </div>
                   ))}
-                  <Link to="/collections/promises" className="mono text-[10px] uppercase text-blue-700">All promises →</Link>
+                  <Link to="/collections/promises" className="mono text-[10px] uppercase text-primary">All promises →</Link>
                 </div>
               )}
             </div>
@@ -248,7 +248,7 @@ export default function TaskDetail() {
               <AssignRow label="Department Head" value={t.department_head} users={users} onChange={v => assignTo("department_head", v)}/>
               <AssignRow label="Team Lead" value={t.team_lead} users={users} onChange={v => assignTo("team_lead", v)}/>
               <AssignRow label="Delegate" value={t.delegate} users={users} onChange={v => assignTo("delegate", v)}/>
-              <div className="border-t border-slate-200 pt-2 mt-2">
+              <div className="border-t border-border pt-2 mt-2">
                 <div className="eyebrow mb-1">Current Owner</div>
                 <div className="font-medium">{userMap[t.current_owner]?.name || t.current_owner}</div>
               </div>
@@ -261,23 +261,23 @@ export default function TaskDetail() {
           <Card>
             <CardHeader eyebrow="Evidence" title={`Evidence (${d.evidence.length} uploaded · score ${t.evidence_sufficiency_score})`}/>
             <div className="p-5">
-              <div className="flex flex-wrap gap-1.5 mb-3">{t.evidence_required.map(e => <span key={e} className="mono text-[10px] uppercase px-2 py-0.5 bg-slate-100">{e}</span>)}</div>
+              <div className="flex flex-wrap gap-1.5 mb-3">{t.evidence_required.map(e => <span key={e} className="mono text-[10px] uppercase px-2 py-0.5 bg-secondary">{e}</span>)}</div>
               <div className="grid grid-cols-1 md:grid-cols-4 gap-2 mb-3">
-                <input value={evidence.name} onChange={e => setEvidence({...evidence, name: e.target.value})} placeholder="Document name" className="border border-slate-200 px-2 py-1.5 text-xs col-span-2" data-testid="evidence-name"/>
-                <select value={evidence.doc_type} onChange={e => setEvidence({...evidence, doc_type: e.target.value})} className="border border-slate-200 px-2 py-1.5 text-xs mono uppercase" data-testid="evidence-type">
+                <input value={evidence.name} onChange={e => setEvidence({...evidence, name: e.target.value})} placeholder="Document name" className="border border-border px-2 py-1.5 text-xs col-span-2" data-testid="evidence-name"/>
+                <select value={evidence.doc_type} onChange={e => setEvidence({...evidence, doc_type: e.target.value})} className="border border-border px-2 py-1.5 text-xs mono uppercase" data-testid="evidence-type">
                   {["Legal notice","Case file","F&F working","Settlement approval","Ledger reconciliation","Email trail","Call log","Payment commitment","Provision working","SD ledger","Waiver approval"].map(o => <option key={o}>{o}</option>)}
                 </select>
-                <button onClick={uploadEvidence} className="mono text-[10px] uppercase bg-blue-700 text-white px-3 py-1.5 hover:bg-blue-800 flex items-center justify-center gap-1" data-testid="evidence-upload"><Upload size={11}/> Upload + AI</button>
+                <button onClick={uploadEvidence} className="mono text-[10px] uppercase bg-primary text-primary-foreground px-3 py-1.5 hover:brightness-110 flex items-center justify-center gap-1" data-testid="evidence-upload"><Upload size={11}/> Upload + AI</button>
               </div>
-              {d.evidence.length === 0 ? <div className="text-slate-400 mono text-[10px] uppercase text-center py-4">No evidence yet</div> : (
+              {d.evidence.length === 0 ? <div className="text-muted-foreground mono text-[10px] uppercase text-center py-4">No evidence yet</div> : (
                 <div className="space-y-2">{d.evidence.map(ev => (
-                  <div key={ev.id} className="border border-slate-200 p-3 flex items-start justify-between">
+                  <div key={ev.id} className="border border-border p-3 flex items-start justify-between">
                     <div>
                       <div className="text-sm font-medium">{ev.name}</div>
-                      <div className="mono text-[10px] uppercase text-slate-500">{ev.doc_type} · {new Date(ev.uploaded_at).toLocaleString("en-IN")}</div>
-                      {ev.ai_review && <div className="text-xs text-slate-700 mt-2 flex items-start gap-1"><Sparkles size={11} className="text-amber-600 mt-0.5"/>{ev.ai_review}</div>}
+                      <div className="mono text-[10px] uppercase text-muted-foreground">{ev.doc_type} · {new Date(ev.uploaded_at).toLocaleString("en-IN")}</div>
+                      {ev.ai_review && <div className="text-xs text-foreground/80 mt-2 flex items-start gap-1"><Sparkles size={11} className="text-amber-600 mt-0.5"/>{ev.ai_review}</div>}
                     </div>
-                    {ev.sufficiency_score !== null && <span className="mono text-[11px] tabular-nums px-2 py-1 bg-emerald-50 text-emerald-700">{ev.sufficiency_score}/100</span>}
+                    {ev.sufficiency_score !== null && <span className="mono text-[11px] tabular-nums px-2 py-1 bg-emerald-50 text-good">{ev.sufficiency_score}/100</span>}
                   </div>
                 ))}</div>
               )}
@@ -288,14 +288,14 @@ export default function TaskDetail() {
             <CardHeader eyebrow="Comments" title={`Threaded Comments (${d.comments.length})`}/>
             <div className="p-5">
               <div className="space-y-2 mb-3 max-h-64 overflow-y-auto">{d.comments.length ? d.comments.map(c => (
-                <div key={c.id} className="border border-slate-100 px-3 py-2">
-                  <div className="flex items-center gap-2"><span className="font-medium text-sm">{c.author}</span><span className="mono text-[10px] uppercase text-slate-500">{c.author_role}</span><span className="mono text-[10px] text-slate-400">{new Date(c.at).toLocaleString("en-IN")}</span></div>
+                <div key={c.id} className="border border-border px-3 py-2">
+                  <div className="flex items-center gap-2"><span className="font-medium text-sm">{c.author}</span><span className="mono text-[10px] uppercase text-muted-foreground">{c.author_role}</span><span className="mono text-[10px] text-muted-foreground">{new Date(c.at).toLocaleString("en-IN")}</span></div>
                   <div className="text-sm mt-1">{c.body}</div>
                 </div>
-              )) : <div className="text-slate-400 mono text-[10px] uppercase text-center py-4">No comments yet</div>}</div>
+              )) : <div className="text-muted-foreground mono text-[10px] uppercase text-center py-4">No comments yet</div>}</div>
               <div className="flex items-end gap-2">
-                <textarea value={comment} onChange={e => setComment(e.target.value)} rows={2} placeholder="Add a comment…" className="flex-1 border border-slate-200 px-2 py-1.5 text-sm" data-testid="task-comment-input"/>
-                <button onClick={addComment} className="mono text-[10px] uppercase bg-slate-900 text-white px-3 py-1.5 hover:bg-black flex items-center gap-1" data-testid="task-comment-submit"><Send size={11}/> Post</button>
+                <textarea value={comment} onChange={e => setComment(e.target.value)} rows={2} placeholder="Add a comment…" className="flex-1 border border-border px-2 py-1.5 text-sm" data-testid="task-comment-input"/>
+                <button onClick={addComment} className="mono text-[10px] uppercase bg-primary text-primary-foreground px-3 py-1.5 hover:bg-black flex items-center gap-1" data-testid="task-comment-submit"><Send size={11}/> Post</button>
               </div>
             </div>
           </Card>
@@ -303,12 +303,12 @@ export default function TaskDetail() {
           <Card>
             <CardHeader eyebrow="Audit Trail" title={`Timeline (${d.audit_trail.length})`}/>
             <div className="p-5 max-h-72 overflow-y-auto">{d.audit_trail.length ? <div className="space-y-2">{d.audit_trail.map(a => (
-              <div key={a.id} className="flex items-start gap-3 text-xs border-b border-slate-100 pb-2">
-                <span className="mono text-[10px] text-slate-400 w-32 shrink-0">{new Date(a.at).toLocaleString("en-IN")}</span>
+              <div key={a.id} className="flex items-start gap-3 text-xs border-b border-border pb-2">
+                <span className="mono text-[10px] text-muted-foreground w-32 shrink-0">{new Date(a.at).toLocaleString("en-IN")}</span>
                 <span className="mono text-[10px] uppercase font-medium w-32 shrink-0">{a.event}</span>
-                <span className="text-slate-700 flex-1">{a.details}</span>
+                <span className="text-foreground/80 flex-1">{a.details}</span>
               </div>
-            ))}</div> : <div className="text-slate-400 mono text-[10px] uppercase text-center py-4">No events</div>}</div>
+            ))}</div> : <div className="text-muted-foreground mono text-[10px] uppercase text-center py-4">No events</div>}</div>
           </Card>
         </div>
       </div>
@@ -321,7 +321,7 @@ function AssignRow({ label, value, users, onChange }) {
   return (
     <div>
       <div className="eyebrow mb-1">{label}</div>
-      <select value={value || ""} onChange={e => onChange(e.target.value)} className="w-full border border-slate-200 px-2 py-1.5 text-xs">
+      <select value={value || ""} onChange={e => onChange(e.target.value)} className="w-full border border-border px-2 py-1.5 text-xs">
         <option value="">- Unassigned -</option>
         {users.map(x => <option key={x.id} value={x.id}>{x.name} · {x.role}</option>)}
       </select>

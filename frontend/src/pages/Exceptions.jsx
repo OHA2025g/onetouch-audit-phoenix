@@ -16,6 +16,8 @@ export default function Exceptions() {
     if (searchParams.get("status")) params.status = searchParams.get("status");
     if (searchParams.get("severity")) params.severity = searchParams.get("severity");
     if (searchParams.get("entity")) params.entity = searchParams.get("entity");
+    if (searchParams.get("control_id")) params.control_id = searchParams.get("control_id");
+    if (searchParams.get("control_title")) params.control_title = searchParams.get("control_title");
     api.get("/exceptions", { params }).then(r => setItems(r.data.items));
   }, [searchParams]);
 
@@ -27,7 +29,7 @@ export default function Exceptions() {
         eyebrow="Controls"
         title="Exceptions"
         right={
-          <span className="mono text-[11px] uppercase text-slate-500">
+          <span className="mono text-[11px] uppercase text-muted-foreground">
             {items.length} items{searchParams.get("status") ? ` · ${searchParams.get("status")}` : ""}
           </span>
         }
@@ -42,9 +44,9 @@ export default function Exceptions() {
           onRowClick={r => nav(`/exceptions/${r.id}`)}
           columns={[
             { key: "id", label: "ID", render: r => <span className="mono text-[11px] font-medium">{r.id}</span> },
-            { key: "control_id", label: "Control", render: r => <span className="mono text-[10px] uppercase text-slate-600">{r.control_id}</span> },
+            { key: "control_id", label: "Control", render: r => <span className="mono text-[10px] uppercase text-muted-foreground">{r.control_id}</span> },
             { key: "party", label: "Party", render: r => <span className="font-medium">{r.party}</span> },
-            { key: "entity", label: "Entity", render: r => <span className="text-sm text-slate-700">{entityName(r)}</span> },
+            { key: "entity", label: "Entity", render: r => <span className="text-sm text-foreground/80">{entityName(r)}</span> },
             { key: "ageing_bucket", label: "Bucket", render: r => <span className="mono text-[10px] uppercase">{r.ageing_bucket}</span> },
             { key: "severity", label: "Severity", render: r => <SeverityBadge sev={r.severity}/> },
             { key: "risk_band", label: "Risk", render: r => <RiskBadge band={r.risk_band}/> },

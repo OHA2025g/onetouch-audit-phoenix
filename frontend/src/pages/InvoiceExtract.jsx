@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef } from "react";
 import { Link } from "react-router-dom";
 import { api, fmtINR } from "@/lib/api";
-import { Card, SectionHeader, KpiTile } from "@/components/Atoms";
+import { Card, SectionHeader, KpiTile, EmptyState } from "@/components/Atoms";
 import { toast } from "sonner";
 import { RefreshCw, Upload, Check, X, ExternalLink } from "lucide-react";
 
@@ -129,7 +129,7 @@ export default function InvoiceExtract() {
               <button type="button" onClick={load} className="mono text-[11px] uppercase border px-3 py-2 inline-flex items-center gap-1">
                 <RefreshCw size={12} /> Refresh
               </button>
-              <label className="mono text-[11px] uppercase bg-slate-900 text-white px-3 py-2 inline-flex items-center gap-1 cursor-pointer">
+              <label className="mono text-[11px] uppercase bg-primary text-primary-foreground px-3 py-2 inline-flex items-center gap-1 cursor-pointer">
                 <Upload size={12} /> {busy ? "Working…" : "Upload invoice"}
                 <input
                   ref={fileRef}
@@ -146,12 +146,12 @@ export default function InvoiceExtract() {
       />
 
       <Card className="p-5 space-y-2 max-w-3xl">
-        <div className="mono text-[10px] uppercase text-slate-500">
+        <div className="mono text-[10px] uppercase text-muted-foreground">
           Status · {status?.status || "…"}
         </div>
-        <p className="text-sm text-slate-700">{status?.detail}</p>
+        <p className="text-sm text-foreground/80">{status?.detail}</p>
         {!enabled && (
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-muted-foreground">
             Enable with <span className="mono text-xs">OTA_FF_DOMAIN_INVOICE_EXTRACT=true</span>.
           </p>
         )}
@@ -175,7 +175,7 @@ export default function InvoiceExtract() {
 
           <div className="grid lg:grid-cols-2 gap-4">
             <Card className="overflow-hidden" data-testid="invoice-extract-list">
-              <div className="mono text-[10px] uppercase text-slate-500 p-3 border-b">Recent extracts</div>
+              <div className="mono text-[10px] uppercase text-muted-foreground p-3 border-b">Recent extracts</div>
               <table className="tbl w-full">
                 <thead>
                   <tr>
@@ -187,20 +187,26 @@ export default function InvoiceExtract() {
                 <tbody>
                   {items.length === 0 && (
                     <tr>
-                      <td colSpan={3} className="text-sm text-slate-500 p-4">
-                        No extracts yet - upload a PDF or image.
+                      <td colSpan={3} className="p-0">
+                        <EmptyState
+                          title="No extracts yet"
+                          hint="Upload a PDF or image invoice to start HITL field review."
+                          actionLabel="Choose file"
+                          action={() => fileRef.current?.click()}
+                          className="py-8"
+                        />
                       </td>
                     </tr>
                   )}
                   {items.map((e) => (
                     <tr
                       key={e.id}
-                      className={`cursor-pointer ${selected?.id === e.id ? "bg-slate-50" : ""}`}
+                      className={`cursor-pointer ${selected?.id === e.id ? "bg-secondary/60" : ""}`}
                       onClick={() => select(e)}
                     >
                       <td>
                         <div className="font-medium text-sm">{e.filename}</div>
-                        <div className="text-xs text-slate-500 mono">{e.id} · {e.extract_source}</div>
+                        <div className="text-xs text-muted-foreground mono">{e.id} · {e.extract_source}</div>
                       </td>
                       <td className="mono text-xs">{e.status}</td>
                       <td className="tabular-nums text-sm">
@@ -213,22 +219,22 @@ export default function InvoiceExtract() {
             </Card>
 
             <Card className="p-4 space-y-3" data-testid="invoice-extract-form">
-              <div className="mono text-[10px] uppercase text-slate-500">HITL field review</div>
+              <div className="mono text-[10px] uppercase text-muted-foreground">HITL field review</div>
               {!selected && (
-                <p className="text-sm text-slate-500">Select an extract or upload a new invoice.</p>
+                <p className="text-sm text-muted-foreground">Select an extract or upload a new invoice.</p>
               )}
               {selected && (
                 <>
-                  <div className="text-xs text-slate-500">
+                  <div className="text-xs text-muted-foreground">
                     {selected.id} · {selected.status} · confidence{" "}
                     {fields.confidence_overall ?? selected.fields?.confidence_overall ?? "-"}
                   </div>
                   <div className="grid gap-2 max-h-[420px] overflow-y-auto pr-1">
                     {FIELD_LABELS.map(([key, label]) => (
                       <label key={key} className="block text-xs">
-                        <span className="mono text-[10px] uppercase text-slate-500">{label}</span>
+                        <span className="mono text-[10px] uppercase text-muted-foreground">{label}</span>
                         <input
-                          className="mt-0.5 w-full border border-slate-200 px-2 py-1.5 text-sm"
+                          className="mt-0.5 w-full border border-border px-2 py-1.5 text-sm"
                           value={fields[key] ?? ""}
                           disabled={selected.status !== "extracted"}
                           onChange={(ev) => setField(key, ev.target.value)}
@@ -242,7 +248,7 @@ export default function InvoiceExtract() {
                         type="button"
                         disabled={busy}
                         onClick={confirm}
-                        className="mono text-[11px] uppercase bg-slate-900 text-white px-3 py-2 inline-flex items-center gap-1"
+                        className="mono text-[11px] uppercase bg-primary text-primary-foreground px-3 py-2 inline-flex items-center gap-1"
                       >
                         <Check size={12} /> Confirm → Recon
                       </button>

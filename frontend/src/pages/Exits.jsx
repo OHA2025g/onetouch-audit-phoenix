@@ -87,17 +87,17 @@ export default function Exits() {
         title="Exit / F&F cases"
         right={
           <div className="flex gap-2">
-            <Link to="/fnf" className="mono text-[11px] uppercase border border-slate-300 px-3 py-2">
+            <Link to="/fnf" className="mono text-[11px] uppercase border border-border px-3 py-2">
               Keyword view
             </Link>
-            <Link to="/agents?agent=exit_fnf&section=remediation" className="mono text-[11px] uppercase border border-slate-300 px-3 py-2">
+            <Link to="/agents?agent=exit_fnf&section=remediation" className="mono text-[11px] uppercase border border-border px-3 py-2">
               Agent
             </Link>
             <button
               type="button"
               disabled={busy}
               onClick={promote}
-              className="mono text-[11px] uppercase bg-slate-900 text-white px-3 py-2 inline-flex items-center gap-1"
+              className="mono text-[11px] uppercase bg-primary text-primary-foreground px-3 py-2 inline-flex items-center gap-1"
             >
               <Sparkles size={12} /> {busy ? "Promoting…" : "Promote from keywords"}
             </button>
@@ -105,7 +105,7 @@ export default function Exits() {
         }
       />
 
-      <p className="text-sm text-slate-600 max-w-3xl">
+      <p className="text-sm text-muted-foreground max-w-3xl">
         Each exit freezes a dues snapshot at open. Close is gated on checklist completion - snapshot is never rewritten.
       </p>
 
@@ -115,12 +115,12 @@ export default function Exits() {
             key={s || "all"}
             type="button"
             onClick={() => setStatus(s)}
-            className={`mono text-[10px] uppercase px-3 py-1.5 border ${status === s ? "border-blue-700 bg-blue-50" : "border-slate-200"}`}
+            className={`mono text-[10px] uppercase px-3 py-1.5 border ${status === s ? "border-primary bg-primary/5" : "border-border"}`}
           >
             {s || "all"} {s ? `(${counts[s] ?? 0})` : ""}
           </button>
         ))}
-        <button type="button" onClick={load} className="mono text-[10px] uppercase border border-slate-200 px-2 py-1.5 inline-flex items-center gap-1">
+        <button type="button" onClick={load} className="mono text-[10px] uppercase border border-border px-2 py-1.5 inline-flex items-center gap-1">
           <RefreshCw size={11} /> Refresh
         </button>
       </div>
@@ -138,7 +138,7 @@ export default function Exits() {
             </thead>
             <tbody>
               {items.map((e) => (
-                <tr key={e.id} className={detail?.exit?.id === e.id ? "bg-blue-50" : "cursor-pointer"} onClick={() => openDetail(e.id)}>
+                <tr key={e.id} className={detail?.exit?.id === e.id ? "bg-primary/5" : "cursor-pointer"} onClick={() => openDetail(e.id)}>
                   <td className="mono text-xs">{e.id}</td>
                   <td className="font-medium">{e.party}</td>
                   <td className="text-right">{fmtINR(e.dues_snapshot?.net_after_provision)}</td>
@@ -147,7 +147,7 @@ export default function Exits() {
               ))}
               {!items.length && (
                 <tr>
-                  <td colSpan={4} className="text-sm text-slate-500 p-4">No exit cases - promote from keyword F&amp;F list.</td>
+                  <td colSpan={4} className="text-sm text-muted-foreground p-4">No exit cases - promote from keyword F&amp;F list.</td>
                 </tr>
               )}
             </tbody>
@@ -156,18 +156,18 @@ export default function Exits() {
 
         <Card className="p-4">
           {!detail?.exit ? (
-            <p className="text-sm text-slate-500">Select a case to manage checklist and close gate.</p>
+            <p className="text-sm text-muted-foreground">Select a case to manage checklist and close gate.</p>
           ) : (
             <div className="space-y-4">
               <div>
                 <div className="font-medium">{detail.exit.party}</div>
-                <div className="mono text-[10px] uppercase text-slate-500">{detail.exit.id} · {detail.exit.status}</div>
+                <div className="mono text-[10px] uppercase text-muted-foreground">{detail.exit.id} · {detail.exit.status}</div>
               </div>
               {snap && (
-                <div className="text-xs space-y-1 border border-slate-100 p-3 bg-slate-50">
-                  <div className="mono text-[10px] uppercase text-slate-500">Frozen dues snapshot</div>
+                <div className="text-xs space-y-1 border border-border p-3 bg-secondary/60">
+                  <div className="mono text-[10px] uppercase text-muted-foreground">Frozen dues snapshot</div>
                   <div>Net OS {fmtINR(snap.net_os)} · SD {fmtINR(snap.security_deposit)} · NAP {fmtINR(snap.net_after_provision)}</div>
-                  <div className="text-slate-500">at {snap.snapshot_at}</div>
+                  <div className="text-muted-foreground">at {snap.snapshot_at}</div>
                 </div>
               )}
               <div className="space-y-2">
@@ -187,12 +187,12 @@ export default function Exits() {
                 type="button"
                 disabled={detail.exit.status === "closed" || !detail.checklist_complete}
                 onClick={closeCase}
-                className="mono text-[11px] uppercase bg-slate-900 text-white px-3 py-2 disabled:opacity-40"
+                className="mono text-[11px] uppercase bg-primary text-primary-foreground px-3 py-2 disabled:opacity-40"
               >
                 Close case
               </button>
               {!detail.checklist_complete && detail.exit.status !== "closed" && (
-                <p className="text-xs text-amber-700">Checklist incomplete - close blocked.</p>
+                <p className="text-xs text-warn">Checklist incomplete - close blocked.</p>
               )}
             </div>
           )}

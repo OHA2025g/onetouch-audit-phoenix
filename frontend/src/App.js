@@ -10,6 +10,7 @@ import { Toaster } from "sonner";
 
 // Executive
 import CfoCockpit from "@/pages/Cfo";
+import CfoInsightDrilldown from "@/pages/CfoInsightDrilldown";
 import KpiDrilldown from "@/pages/KpiDrilldown";
 import AuditCommittee from "@/pages/AuditCommittee";
 import AiNarrativePage from "@/pages/AiNarrative";
@@ -99,6 +100,7 @@ export default function App() {
           <Route element={<Protected><AppShell/></Protected>}>
             <Route path="/workflow" element={<WorkflowAutomation/>}/>
             <Route path="/cfo" element={<CfoCockpit/>}/>
+            <Route path="/cfo/insights/:section/:key" element={<CfoInsightDrilldown/>}/>
             <Route path="/kpi/:kpiKey" element={<KpiDrilldown/>}/>
             <Route path="/audit-committee" element={<AuditCommittee/>}/>
             <Route path="/ai-narrative" element={<AiNarrativePage/>}/>

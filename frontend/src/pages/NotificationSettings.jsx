@@ -32,7 +32,7 @@ export default function NotificationSettings() {
             {
               key: "recipients",
               label: "Recipients",
-              render: (r) => <span className="text-xs text-slate-600">{(r.recipients || []).join(", ")}</span>,
+              render: (r) => <span className="text-xs text-muted-foreground">{(r.recipients || []).join(", ")}</span>,
             },
             {
               key: "created_at",

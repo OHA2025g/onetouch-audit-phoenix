@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
-import { api, downloadExport } from "@/lib/api";
+import { api, downloadExport, fmtINR } from "@/lib/api";
 import { entityName } from "@/lib/entities";
-import { KpiTile, SectionHeader, Card, CardHeader, RiskBadge } from "@/components/Atoms";
+import { KpiTile, SectionHeader, Card, CardHeader, RiskBadge, PrimaryButton, SecondaryButton, EmptyState } from "@/components/Atoms";
 import { Loading, LoadError } from "@/components/Loading";
 import { Sparkles, FileDown, Bot } from "lucide-react";
 import { toast } from "sonner";
@@ -52,17 +52,17 @@ export default function AuditCommittee() {
         eyebrow="Board Reporting"
         title="Audit Committee Pack"
         right={
-        <div className="flex gap-2">
-          <button onClick={runAcAgent} disabled={loading} className="mono text-[11px] uppercase border border-slate-300 px-3 py-2 hover:border-blue-700 flex items-center gap-1" data-testid="ac-agent"><Bot size={11}/> Agent pack</button>
-          <Link to="/agents?agent=ac_pack" className="mono text-[11px] uppercase border border-slate-300 px-3 py-2">Workbench</Link>
-          <button onClick={async () => {
+        <div className="flex gap-2 flex-wrap">
+          <SecondaryButton onClick={runAcAgent} disabled={loading} data-testid="ac-agent"><Bot size={11}/> Agent pack</SecondaryButton>
+          <SecondaryButton as={Link} to="/agents?agent=ac_pack">Workbench</SecondaryButton>
+          <PrimaryButton onClick={async () => {
             try {
               await downloadExport("/exports/audit-committee.pdf", "onetouch-audit-committee.pdf", {});
               toast.success("PDF downloaded");
             } catch {
               toast.error("PDF export failed");
             }
-          }} className="mono text-[11px] uppercase border border-slate-300 px-3 py-2 hover:border-blue-700 flex items-center gap-1" data-testid="ac-export"><FileDown size={11}/> PDF</button>
+          }} data-testid="ac-export"><FileDown size={11}/> PDF</PrimaryButton>
         </div>
       }/>
 
@@ -70,7 +70,7 @@ export default function AuditCommittee() {
         <Card className="p-5 space-y-2">
           <div className="eyebrow">Agent brief</div>
           <div className="text-sm">{agentBrief.brief}</div>
-          <ul className="list-disc pl-4 text-sm text-slate-700 space-y-1">
+          <ul className="list-disc pl-4 text-sm text-foreground/80 space-y-1">
             {(agentBrief.insights || []).slice(0, 8).map((i) => <li key={i}>{i}</li>)}
           </ul>
         </Card>
@@ -94,7 +94,7 @@ export default function AuditCommittee() {
       {(d.top_broken_promises || []).length > 0 && (
         <Card>
           <CardHeader eyebrow="Phase 2 · PTP" title="Broken promises on file" right={
-            <Link to="/collections/promises" className="mono text-[10px] uppercase border border-slate-300 px-2 py-1">Tracker</Link>
+            <Link to="/collections/promises" className="mono text-[10px] uppercase border border-border px-2 py-1">Tracker</Link>
           }/>
           <table className="tbl">
             <thead><tr><th>Party</th><th>Promised</th><th>Amount</th><th>Task</th></tr></thead>
@@ -104,7 +104,7 @@ export default function AuditCommittee() {
                   <td>{p.party}</td>
                   <td className="mono text-xs">{p.promised_date}</td>
                   <td className="tabular-nums">{p.promised_amount != null ? fmtINR(p.promised_amount) : "-"}</td>
-                  <td>{p.task_id ? <Link className="mono text-xs text-blue-700" to={`/tasks/${p.task_id}`}>{p.task_id}</Link> : "-"}</td>
+                  <td>{p.task_id ? <Link className="mono text-xs text-primary" to={`/tasks/${p.task_id}`}>{p.task_id}</Link> : "-"}</td>
                 </tr>
               ))}
             </tbody>
@@ -116,7 +116,7 @@ export default function AuditCommittee() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <Card>
             <CardHeader eyebrow="Phase 4 · Provision" title="Top provision recommendations" right={
-              <Link to="/provision" className="mono text-[10px] uppercase border border-slate-300 px-2 py-1">Open</Link>
+              <Link to="/provision" className="mono text-[10px] uppercase border border-border px-2 py-1">Open</Link>
             }/>
             {(d.top_provision_recs || []).length ? (
               <table className="tbl">
@@ -126,19 +126,19 @@ export default function AuditCommittee() {
                     <tr key={r.id}>
                       <td>{r.party}</td>
                       <td className="text-xs">{r.band}</td>
-                      <td className="tabular-nums text-red-600">{fmtINR(r.gap)}</td>
+                      <td className="tabular-nums text-crit">{fmtINR(r.gap)}</td>
                       <td className="mono text-[10px] uppercase">{r.status}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             ) : (
-              <p className="p-4 text-sm text-slate-500">No proposed recs - run band engine on Provision page.</p>
+              <p className="p-4 text-sm text-muted-foreground">No proposed recs - run band engine on Provision page.</p>
             )}
           </Card>
           <Card>
             <CardHeader eyebrow="Phase 4 · Forecast" title="Cash recovery scenarios" right={
-              <Link to="/forecast" className="mono text-[10px] uppercase border border-slate-300 px-2 py-1">Open</Link>
+              <Link to="/forecast" className="mono text-[10px] uppercase border border-border px-2 py-1">Open</Link>
             }/>
             {d.forecast ? (
               <div className="p-4 grid grid-cols-3 gap-3">
@@ -147,7 +147,13 @@ export default function AuditCommittee() {
                 <KpiTile tone="crit" label="Downside" value={fmtINR(d.forecast_downside)} />
               </div>
             ) : (
-              <p className="p-4 text-sm text-slate-500">No forecast run yet - generate on Forecast page.</p>
+              <EmptyState
+                title="No forecast run yet"
+                hint="Generate cash recovery scenarios on the Forecast page."
+                to="/forecast"
+                actionLabel="Open Forecast →"
+                className="py-6"
+              />
             )}
           </Card>
         </div>
@@ -155,12 +161,12 @@ export default function AuditCommittee() {
 
       <Card>
         <CardHeader eyebrow="CFO Memo" title="AI-Generated Audit Committee Memo" right={
-          <button onClick={genMemo} disabled={loading} className="mono text-[10px] uppercase border border-slate-300 px-2 py-1.5 hover:border-blue-700 disabled:opacity-50 flex items-center gap-1" data-testid="ac-gen-memo">
+          <button onClick={genMemo} disabled={loading} className="mono text-[10px] uppercase border border-border px-2 py-1.5 hover:border-primary disabled:opacity-50 flex items-center gap-1" data-testid="ac-gen-memo">
             <Sparkles size={11}/> {loading ? "Drafting…" : (memo ? "Re-draft" : "Draft memo")}
           </button>
         }/>
         <div className="p-6 text-[14px] leading-relaxed whitespace-pre-wrap">
-          {memo || <span className="text-slate-400 mono text-xs uppercase">Press "Draft memo" to generate a board-ready memo via Mistral AI.</span>}
+          {memo || <span className="text-muted-foreground mono text-xs uppercase">Press "Draft memo" to generate a board-ready memo via Mistral AI.</span>}
         </div>
       </Card>
 
@@ -170,7 +176,7 @@ export default function AuditCommittee() {
           <table className="tbl">
             <thead><tr><th>Party</th><th>Entity</th><th>Risk</th><th>Net After Prov.</th></tr></thead>
             <tbody>{d.top_litigation.map(p => (
-              <tr key={p.id}><td>{p.party}</td><td className="text-sm text-slate-700">{entityName(p)}</td><td><RiskBadge band={p.risk_band}/></td><td className="tabular-nums">{fmtINR(p.net_after_provision)}</td></tr>
+              <tr key={p.id}><td>{p.party}</td><td className="text-sm text-foreground/80">{entityName(p)}</td><td><RiskBadge band={p.risk_band}/></td><td className="tabular-nums">{fmtINR(p.net_after_provision)}</td></tr>
             ))}</tbody>
           </table>
         </Card>
@@ -179,7 +185,7 @@ export default function AuditCommittee() {
           <table className="tbl">
             <thead><tr><th>Party</th><th>Entity</th><th>Risk</th><th>Net After Prov.</th></tr></thead>
             <tbody>{d.top_critical.map(p => (
-              <tr key={p.id}><td>{p.party}</td><td className="text-sm text-slate-700">{entityName(p)}</td><td><RiskBadge band={p.risk_band}/></td><td className="tabular-nums">{fmtINR(p.net_after_provision)}</td></tr>
+              <tr key={p.id}><td>{p.party}</td><td className="text-sm text-foreground/80">{entityName(p)}</td><td><RiskBadge band={p.risk_band}/></td><td className="tabular-nums">{fmtINR(p.net_after_provision)}</td></tr>
             ))}</tbody>
           </table>
         </Card>

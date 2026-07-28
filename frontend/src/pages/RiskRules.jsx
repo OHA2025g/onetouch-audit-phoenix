@@ -21,7 +21,7 @@ export default function RiskRules() {
       <SectionHeader eyebrow="Configuration" title="Risk Scoring Rules" />
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card>
-          <div className="px-5 py-3 border-b border-slate-200 eyebrow">Risk Bands</div>
+          <div className="px-5 py-3 border-b border-border eyebrow">Risk Bands</div>
           <table className="tbl">
             <thead>
               <tr>
@@ -40,10 +40,10 @@ export default function RiskRules() {
           </table>
         </Card>
         <Card>
-          <div className="px-5 py-3 border-b border-slate-200 eyebrow">Scoring Drivers</div>
+          <div className="px-5 py-3 border-b border-border eyebrow">Scoring Drivers</div>
           <ul className="p-5 space-y-1 text-sm">
             {(d.drivers || []).map((x) => (
-              <li key={x} className="border-b border-slate-100 pb-1">
+              <li key={x} className="border-b border-border pb-1">
                 • {x}
               </li>
             ))}

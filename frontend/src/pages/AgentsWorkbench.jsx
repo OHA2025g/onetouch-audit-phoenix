@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "@/lib/api";
-import { Card, CardHeader, SectionHeader, StatusPill } from "@/components/Atoms";
+import { Card, CardHeader, SectionHeader, StatusPill, EmptyState } from "@/components/Atoms";
 import { Bot, Play, CheckCircle2, XCircle, Target, ListChecks, Flag, Users, Info } from "lucide-react";
 import { toast } from "sonner";
 
@@ -23,12 +23,12 @@ const FALLBACK = {
 
 function MetaBlock({ icon: Icon, title, children }) {
   return (
-    <div className="border border-slate-100 bg-slate-50/60 px-4 py-3">
-      <div className="flex items-center gap-1.5 mono text-[10px] uppercase text-slate-500 mb-1.5">
+    <div className="border border-border bg-secondary/60/60 px-4 py-3">
+      <div className="flex items-center gap-1.5 mono text-[10px] uppercase text-muted-foreground mb-1.5">
         {Icon && <Icon size={11} />}
         {title}
       </div>
-      <div className="text-sm text-slate-800 leading-relaxed">{children}</div>
+      <div className="text-sm text-foreground leading-relaxed">{children}</div>
     </div>
   );
 }
@@ -40,8 +40,8 @@ function AgentExplainer({ meta }) {
       <div>
         <div className="eyebrow">About this agent</div>
         <h2 className="text-xl font-medium tracking-tight mt-1">{meta.label}</h2>
-        <p className="text-sm text-slate-600 mt-1">{meta.short}</p>
-        <div className="mt-2 inline-flex items-center gap-1 mono text-[10px] uppercase px-2 py-0.5 border border-slate-200 text-slate-600">
+        <p className="text-sm text-muted-foreground mt-1">{meta.short}</p>
+        <div className="mt-2 inline-flex items-center gap-1 mono text-[10px] uppercase px-2 py-0.5 border border-border text-muted-foreground">
           {meta.read_only ? "Read-only · no approvals needed" : "May propose write-actions · approval required"}
         </div>
       </div>
@@ -62,7 +62,7 @@ function AgentExplainer({ meta }) {
         </MetaBlock>
         <MetaBlock icon={Users} title="Who should use it">
           <div>{meta.audience}</div>
-          {meta.when_to_use && <div className="mt-2 text-slate-600">When: {meta.when_to_use}</div>}
+          {meta.when_to_use && <div className="mt-2 text-muted-foreground">When: {meta.when_to_use}</div>}
         </MetaBlock>
       </div>
 
@@ -70,14 +70,14 @@ function AgentExplainer({ meta }) {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
           {meta.inputs && (
             <div>
-              <div className="mono text-[10px] uppercase text-slate-500 mb-1">Inputs</div>
-              <p className="text-slate-700">{meta.inputs}</p>
+              <div className="mono text-[10px] uppercase text-muted-foreground mb-1">Inputs</div>
+              <p className="text-foreground/80">{meta.inputs}</p>
             </div>
           )}
           {meta.outputs && (
             <div>
-              <div className="mono text-[10px] uppercase text-slate-500 mb-1">Outputs</div>
-              <p className="text-slate-700">{meta.outputs}</p>
+              <div className="mono text-[10px] uppercase text-muted-foreground mb-1">Outputs</div>
+              <p className="text-foreground/80">{meta.outputs}</p>
             </div>
           )}
         </div>
@@ -105,28 +105,28 @@ function AgentRunCard({ run, meta, onApprove, onReject, busy }) {
         <div>
           <div className="eyebrow">Run result · {run.agent}</div>
           <div className="font-medium text-lg">{label}</div>
-          <div className="text-sm text-slate-600 mt-1">{run.goal}</div>
-          <div className="mono text-[11px] text-slate-500 mt-1">{run.id} · {statusLabel(run.status)}</div>
+          <div className="text-sm text-muted-foreground mt-1">{run.goal}</div>
+          <div className="mono text-[11px] text-muted-foreground mt-1">{run.id} · {statusLabel(run.status)}</div>
         </div>
         <StatusPill status={run.status === "awaiting_approval" ? "Open" : run.status === "completed" ? "Closed" : "Open"} />
       </div>
 
-      <div className="border border-blue-100 bg-blue-50/40 px-4 py-3">
+      <div className="border border-blue-100 bg-primary/5 px-4 py-3">
         <div className="mono text-[10px] uppercase text-blue-800 mb-1">Outcome summary</div>
-        <p className="text-sm text-slate-900 leading-relaxed">{run.brief}</p>
+        <p className="text-sm text-ink leading-relaxed">{run.brief}</p>
       </div>
 
       {run.answer && (
         <div>
           <div className="eyebrow mb-1">Answer</div>
-          <p className="text-sm text-slate-800 whitespace-pre-wrap border border-slate-100 bg-slate-50/50 p-3">{run.answer}</p>
+          <p className="text-sm text-foreground whitespace-pre-wrap border border-border bg-secondary/50 p-3">{run.answer}</p>
         </div>
       )}
 
       {run.insights?.length > 0 && (
         <div>
           <div className="eyebrow mb-2">Findings</div>
-          <ul className="list-disc pl-4 space-y-1 text-sm text-slate-700">
+          <ul className="list-disc pl-4 space-y-1 text-sm text-foreground/80">
             {run.insights.map((i) => (
               <li key={i}>{i}</li>
             ))}
@@ -139,7 +139,7 @@ function AgentRunCard({ run, meta, onApprove, onReject, busy }) {
           <div className="eyebrow mb-2">Verify on these pages</div>
           <div className="flex flex-wrap gap-2">
             {run.links.map((l) => (
-              <Link key={l.path} to={l.path} className="mono text-[10px] uppercase border border-slate-300 px-2 py-1 hover:border-blue-700">
+              <Link key={l.path} to={l.path} className="mono text-[10px] uppercase border border-border px-2 py-1 hover:border-primary">
                 {l.label} →
               </Link>
             ))}
@@ -150,22 +150,22 @@ function AgentRunCard({ run, meta, onApprove, onReject, busy }) {
       {run.proposed_actions?.length > 0 && (
         <div>
           <div className="eyebrow mb-1">Proposed actions</div>
-          <p className="text-xs text-slate-500 mb-2">
+          <p className="text-xs text-muted-foreground mb-2">
             These will change tasks/notifications only if you Approve. Reject discards them.
           </p>
           <div className="space-y-2">
             {run.proposed_actions.map((a) => (
-              <div key={a.id} className="border border-slate-200 px-3 py-2 flex flex-wrap items-start justify-between gap-2">
+              <div key={a.id} className="border border-border px-3 py-2 flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <div className="text-sm font-medium">{a.title}</div>
-                  <div className="text-xs text-slate-600 mt-0.5">{a.description}</div>
-                  <div className="mono text-[10px] text-slate-400 mt-1">
+                  <div className="text-xs text-muted-foreground mt-0.5">{a.description}</div>
+                  <div className="mono text-[10px] text-muted-foreground mt-1">
                     {a.status === "pending" ? "Needs approval" : a.status}
                     {a.tool ? ` · ${a.tool}` : ""}
                   </div>
                 </div>
                 {a.href && (
-                  <Link to={a.href} className="mono text-[10px] uppercase text-blue-700">
+                  <Link to={a.href} className="mono text-[10px] uppercase text-primary">
                     Open →
                   </Link>
                 )}
@@ -176,7 +176,7 @@ function AgentRunCard({ run, meta, onApprove, onReject, busy }) {
       )}
 
       {pending.length > 0 && (
-        <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
+        <div className="flex flex-wrap gap-2 pt-2 border-t border-border">
           <button
             type="button"
             disabled={busy}
@@ -189,7 +189,7 @@ function AgentRunCard({ run, meta, onApprove, onReject, busy }) {
             type="button"
             disabled={busy}
             onClick={() => onReject(run.id)}
-            className="mono text-[11px] uppercase border border-slate-300 px-3 py-2 hover:border-red-600 hover:text-red-700 inline-flex items-center gap-1"
+            className="mono text-[11px] uppercase border border-border px-3 py-2 hover:border-red-600 hover:text-crit inline-flex items-center gap-1"
           >
             <XCircle size={12} /> Reject all
           </button>
@@ -197,14 +197,14 @@ function AgentRunCard({ run, meta, onApprove, onReject, busy }) {
       )}
 
       {run.steps?.length > 0 && (
-        <details className="text-xs text-slate-500">
+        <details className="text-xs text-muted-foreground">
           <summary className="cursor-pointer mono uppercase">
             How it worked · {run.steps.length} steps · {run.tool_calls?.length || 0} data tools
           </summary>
-          <ul className="mt-2 space-y-1 pl-2 border-l border-slate-200">
+          <ul className="mt-2 space-y-1 pl-2 border-l border-border">
             {run.steps.map((s, i) => (
               <li key={`${s.at}-${i}`}>
-                <span className="uppercase text-slate-400">{s.type}</span> - {s.summary}
+                <span className="uppercase text-muted-foreground">{s.type}</span> - {s.summary}
               </li>
             ))}
           </ul>
@@ -340,10 +340,10 @@ export default function AgentsWorkbench() {
         title="Agent Workbench"
         right={
           <span className="flex items-center gap-3">
-            <Link to="/workflow" className="mono text-[11px] uppercase text-blue-700 hover:underline">
+            <Link to="/workflow" className="mono text-[11px] uppercase text-primary hover:underline">
               Workflow Automation →
             </Link>
-            <span className="mono text-[11px] uppercase text-slate-500 flex items-center gap-1">
+            <span className="mono text-[11px] uppercase text-muted-foreground flex items-center gap-1">
               <Bot size={12} /> Pick → Understand → Run → Approve
             </span>
           </span>
@@ -351,16 +351,16 @@ export default function AgentsWorkbench() {
       />
 
       {howto && (
-        <Card className="p-4 flex gap-3 items-start border-slate-200">
-          <Info size={16} className="text-slate-500 mt-0.5 shrink-0" />
+        <Card className="p-4 flex gap-3 items-start border-border">
+          <Info size={16} className="text-muted-foreground mt-0.5 shrink-0" />
           <div>
             <div className="font-medium text-sm mb-1">{howto.title}</div>
-            <ol className="list-decimal pl-4 text-sm text-slate-700 space-y-0.5">
+            <ol className="list-decimal pl-4 text-sm text-foreground/80 space-y-0.5">
               {(howto.steps || []).map((s) => (
                 <li key={s}>{s}</li>
               ))}
             </ol>
-            {howto.note && <p className="text-xs text-slate-500 mt-2">{howto.note}</p>}
+            {howto.note && <p className="text-xs text-muted-foreground mt-2">{howto.note}</p>}
           </div>
         </Card>
       )}
@@ -384,7 +384,7 @@ export default function AgentsWorkbench() {
               setSearchParams(next, { replace: true });
             }}
             className={`mono text-[10px] uppercase px-2.5 py-1 border ${
-              sectionFilter === s.id ? "border-slate-900 bg-slate-50" : "border-slate-200"
+              sectionFilter === s.id ? "border-primary bg-secondary/60" : "border-border"
             }`}
           >
             {s.label}
@@ -394,7 +394,7 @@ export default function AgentsWorkbench() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Catalog */}
-        <Card className="p-4 lg:col-span-4 space-y-3">
+        <Card className="p-4 lg:col-span-4 space-y-3" id="agent-catalog">
           <CardHeader eyebrow="1 · Choose" title="Which job do you need?" />
           <div className="space-y-2 max-h-[70vh] overflow-y-auto pr-1">
             {(filteredCatalog.length ? filteredCatalog : Object.values(FALLBACK)).map((a) => (
@@ -403,13 +403,13 @@ export default function AgentsWorkbench() {
                 type="button"
                 onClick={() => selectAgent(a.id)}
                 className={`w-full text-left border px-3 py-2.5 transition-colors ${
-                  agent === a.id ? "border-slate-900 bg-slate-50 shadow-sm" : "border-slate-200 hover:border-slate-400"
+                  agent === a.id ? "border-primary bg-secondary/60 shadow-sm" : "border-border hover:border-primary/40"
                 }`}
                 data-testid={`agent-select-${a.id}`}
               >
                 <div className="text-sm font-medium leading-snug">{a.label}</div>
-                <div className="text-xs text-slate-500 mt-1 leading-relaxed">{a.short || a.description}</div>
-                <div className="mono text-[9px] uppercase text-slate-400 mt-1.5">
+                <div className="text-xs text-muted-foreground mt-1 leading-relaxed">{a.short || a.description}</div>
+                <div className="mono text-[9px] uppercase text-muted-foreground mt-1.5">
                   {a.section || "-"} · {a.read_only ? "Read-only" : "Needs approval"} · {a.id}
                 </div>
               </button>
@@ -426,9 +426,9 @@ export default function AgentsWorkbench() {
 
             {agent === "portfolio_qa" && (
               <div>
-                <label className="mono text-[10px] uppercase text-slate-500">Your question</label>
+                <label className="mono text-[10px] uppercase text-muted-foreground">Your question</label>
                 <textarea
-                  className="mt-1 w-full border border-slate-300 p-2 text-sm min-h-[88px]"
+                  className="mt-1 w-full border border-border p-2 text-sm min-h-[88px]"
                   value={question}
                   onChange={(e) => setQuestion(e.target.value)}
                   placeholder="e.g. Which departments have SLA breached tasks?"
@@ -437,9 +437,9 @@ export default function AgentsWorkbench() {
             )}
             {agent === "evidence" && (
               <div>
-                <label className="mono text-[10px] uppercase text-slate-500">Task ID (optional - leaves blank to auto-pick pending evidence)</label>
+                <label className="mono text-[10px] uppercase text-muted-foreground">Task ID (optional - leaves blank to auto-pick pending evidence)</label>
                 <input
-                  className="mt-1 w-full border border-slate-300 p-2 text-sm mono"
+                  className="mt-1 w-full border border-border p-2 text-sm mono"
                   value={taskId}
                   onChange={(e) => setTaskId(e.target.value)}
                   placeholder="TSK-00001"
@@ -447,7 +447,7 @@ export default function AgentsWorkbench() {
               </div>
             )}
             {agent === "investigate" && (
-              <div className="text-sm text-slate-600 border border-dashed border-slate-300 px-3 py-2">
+              <div className="text-sm text-muted-foreground border border-dashed border-border px-3 py-2">
                 {(searchParams.get("entity") || searchParams.get("band") || searchParams.get("kpi_key")) ? (
                   <>
                     Scoped from drill:{" "}
@@ -468,7 +468,7 @@ export default function AgentsWorkbench() {
               data-testid="agent-run-btn"
               disabled={busy}
               onClick={runAgent}
-              className="mono text-[11px] uppercase bg-slate-900 text-white px-4 py-2.5 hover:bg-slate-800 inline-flex items-center gap-2"
+              className="mono text-[11px] uppercase bg-primary text-primary-foreground px-4 py-2.5 hover:bg-primary inline-flex items-center gap-2"
             >
               <Play size={12} /> {busy ? "Running…" : `Run - ${selected.label}`}
             </button>
@@ -486,7 +486,7 @@ export default function AgentsWorkbench() {
               />
             </>
           ) : (
-            <Card className="p-6 text-sm text-slate-500 border-dashed">
+            <Card className="p-6 text-sm text-muted-foreground border-dashed">
               After you run, the outcome summary, findings, verify-links, and any approval actions appear here.
             </Card>
           )}
@@ -494,16 +494,22 @@ export default function AgentsWorkbench() {
           <Card className="p-5">
             <CardHeader eyebrow="History" title="Recent runs" />
             {!runs.length ? (
-              <div className="text-sm text-slate-500 py-3">No runs yet - pick an agent and click Run.</div>
+              <EmptyState
+                title="No runs yet"
+                hint="Pick an agent from the catalog and click Run to see outcomes here."
+                actionLabel="Scroll to catalog ↑"
+                action={() => document.getElementById("agent-catalog")?.scrollIntoView({ behavior: "smooth" })}
+                className="py-4"
+              />
             ) : (
-              <div className="divide-y divide-slate-100">
+              <div className="divide-y divide-border">
                 {runs.map((r) => {
                   const m = catalog.find((a) => a.id === r.agent);
                   return (
                     <button
                       key={r.id}
                       type="button"
-                      className="w-full text-left py-2.5 flex items-center justify-between gap-3 hover:bg-slate-50 px-1"
+                      className="w-full text-left py-2.5 flex items-center justify-between gap-3 hover:bg-secondary/60 px-1"
                       onClick={() => {
                         setActive(r);
                         setAgent(r.agent);
@@ -511,10 +517,10 @@ export default function AgentsWorkbench() {
                     >
                       <div>
                         <div className="text-sm font-medium">{m?.label || r.agent}</div>
-                        <div className="text-xs text-slate-500 truncate max-w-md">{r.goal}</div>
-                        <div className="mono text-[10px] text-slate-400">{r.id} · {statusLabel(r.status)}</div>
+                        <div className="text-xs text-muted-foreground truncate max-w-md">{r.goal}</div>
+                        <div className="mono text-[10px] text-muted-foreground">{r.id} · {statusLabel(r.status)}</div>
                       </div>
-                      <span className="mono text-[10px] uppercase text-slate-400 shrink-0">
+                      <span className="mono text-[10px] uppercase text-muted-foreground shrink-0">
                         {(r.proposed_actions || []).filter((a) => a.status === "pending").length} to approve
                       </span>
                     </button>

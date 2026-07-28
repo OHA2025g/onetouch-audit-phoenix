@@ -67,12 +67,12 @@ export function DataTable({
         <div className="flex items-center gap-2">
           {searchKeys.length > 0 && (
             <div className="relative">
-              <Search size={12} className="absolute left-2 top-2.5 text-slate-400"/>
+              <Search size={12} className="absolute left-2 top-2.5 text-muted-foreground"/>
               <input
                 data-testid={`${testidPrefix}-search`}
                 value={q} onChange={e => { setQ(e.target.value); setPage(0); }}
                 placeholder="Search…"
-                className="text-xs pl-6 pr-3 py-1.5 border border-slate-200 w-56 focus:border-blue-700 outline-none mono"
+                className="text-xs pl-6 pr-3 py-1.5 border border-border bg-card w-56 focus:border-primary outline-none mono"
               />
             </div>
           )}
@@ -80,7 +80,7 @@ export function DataTable({
             <select
               key={f.key}
               data-testid={`${testidPrefix}-filter-${f.key}`}
-              className="text-xs px-2 py-1.5 border border-slate-200 mono uppercase tracking-wide"
+              className="text-xs px-2 py-1.5 border border-border bg-card mono uppercase tracking-wide"
               value={filterVals[f.key] || "all"}
               onChange={e => { setFilterVals(v => ({ ...v, [f.key]: e.target.value })); setPage(0); }}
             >
@@ -88,17 +88,17 @@ export function DataTable({
               {f.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
           ))}
-          <span className="mono text-[10px] uppercase text-slate-500">{filtered.length} rows</span>
+          <span className="mono text-[10px] uppercase text-muted-foreground">{filtered.length} rows</span>
         </div>
         <div className="flex items-center gap-2">
           {toolbarRight}
-          <button onClick={exportCSV} className="mono text-[10px] uppercase border border-slate-200 px-2 py-1.5 flex items-center gap-1 hover:bg-slate-50" data-testid={`${testidPrefix}-export`}>
+          <button onClick={exportCSV} className="mono text-[10px] uppercase border border-border bg-card px-2 py-1.5 flex items-center gap-1 hover:border-primary/40 hover:bg-secondary/50 transition-colors" data-testid={`${testidPrefix}-export`}>
             <Download size={12}/> Export CSV
           </button>
         </div>
       </div>
 
-      <div className="border border-slate-200 overflow-x-auto bg-white">
+      <div className="border border-border overflow-x-auto bg-card shadow-sm">
         <table className="tbl">
           <thead>
             <tr>
@@ -108,12 +108,12 @@ export function DataTable({
                     <button
                       onClick={() => setSort(s => s && s.key === c.key ? { key: c.key, dir: s.dir === "asc" ? "desc" : "asc" } : { key: c.key, dir: "desc" })}
                       className={cn(
-                        "hover:text-slate-900 flex items-center gap-1 w-full",
+                        "hover:text-foreground flex items-center gap-1 w-full",
                         c.headerAlign === "left" ? "justify-start" : c.headerAlign === "right" ? "justify-end" : "justify-center",
                       )}
                     >
                       {c.label}
-                      {sort?.key === c.key && <span className="text-slate-700">{sort.dir === "asc" ? "↑" : "↓"}</span>}
+                      {sort?.key === c.key && <span className="text-primary">{sort.dir === "asc" ? "↑" : "↓"}</span>}
                     </button>
                   ) : c.label}
                 </th>
@@ -122,7 +122,7 @@ export function DataTable({
           </thead>
           <tbody>
             {pageRows.length === 0 && (
-              <tr><td colSpan={columns.length} className="text-center text-slate-500 py-8 mono text-xs uppercase">{emptyMessage}</td></tr>
+              <tr><td colSpan={columns.length} className="text-center text-muted-foreground py-8 text-sm">{emptyMessage}</td></tr>
             )}
             {pageRows.map((row, i) => (
               <tr
@@ -142,9 +142,9 @@ export function DataTable({
 
       {pages > 1 && (
         <div className="flex items-center justify-end gap-2 mt-3 mono text-[11px]">
-          <button disabled={page === 0} onClick={() => setPage(p => p - 1)} className="px-2 py-1 border border-slate-200 disabled:opacity-40" data-testid={`${testidPrefix}-prev`}>Prev</button>
-          <span className="text-slate-500">Page {page + 1} / {pages}</span>
-          <button disabled={page + 1 >= pages} onClick={() => setPage(p => p + 1)} className="px-2 py-1 border border-slate-200 disabled:opacity-40" data-testid={`${testidPrefix}-next`}>Next</button>
+          <button disabled={page === 0} onClick={() => setPage(p => p - 1)} className="px-2 py-1 border border-border bg-card disabled:opacity-40 hover:border-primary/40" data-testid={`${testidPrefix}-prev`}>Prev</button>
+          <span className="text-muted-foreground">Page {page + 1} / {pages}</span>
+          <button disabled={page + 1 >= pages} onClick={() => setPage(p => p + 1)} className="px-2 py-1 border border-border bg-card disabled:opacity-40 hover:border-primary/40" data-testid={`${testidPrefix}-next`}>Next</button>
         </div>
       )}
     </div>

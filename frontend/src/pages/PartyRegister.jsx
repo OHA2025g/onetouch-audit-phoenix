@@ -39,7 +39,7 @@ export default function PartyRegister() {
         eyebrow="Receivables Assurance"
         title="Party-wise Register"
         right={
-          <span className="mono text-[11px] uppercase text-slate-500">
+          <span className="mono text-[11px] uppercase text-muted-foreground">
             {items.length} parties{highOnly ? " · high-risk filter" : " · live"}
           </span>
         }
@@ -56,16 +56,16 @@ export default function PartyRegister() {
           onRowClick={r => nav(`/parties/${r.id}`)}
           columns={[
             { key: "party", label: "Party", render: r => <span className="font-medium">{r.party}</span>, sortable: true },
-            { key: "entity", label: "Entity", render: r => <span className="text-sm text-slate-700">{entityName(r)}</span> },
-            { key: "tcode", label: "T-Code", render: r => <span className="mono text-[11px] text-slate-500">{r.tcode}</span> },
+            { key: "entity", label: "Entity", render: r => <span className="text-sm text-foreground/80">{entityName(r)}</span> },
+            { key: "tcode", label: "T-Code", render: r => <span className="mono text-[11px] text-muted-foreground">{r.tcode}</span> },
             { key: "risk_band", label: "Risk", render: r => <RiskBadge band={r.risk_band}/> },
             { key: "total", label: "Total", align: "right", render: r => fmtINR(r.total), sortable: true },
-            { key: "prepayment", label: "Prepay", align: "right", render: r => <span className="text-slate-600">{fmtINR(r.prepayment)}</span> },
-            { key: "security_deposit", label: "SD", align: "right", render: r => <span className="text-slate-600">{fmtINR(r.security_deposit)}</span> },
+            { key: "prepayment", label: "Prepay", align: "right", render: r => <span className="text-muted-foreground">{fmtINR(r.prepayment)}</span> },
+            { key: "security_deposit", label: "SD", align: "right", render: r => <span className="text-muted-foreground">{fmtINR(r.security_deposit)}</span> },
             { key: "net_os", label: "Net O/s", align: "right", render: r => fmtINR(r.net_os), sortable: true },
-            { key: "provision", label: "Provision", align: "right", render: r => <span className="text-amber-700">{fmtINR(r.provision)}</span> },
+            { key: "provision", label: "Provision", align: "right", render: r => <span className="text-warn">{fmtINR(r.provision)}</span> },
             { key: "net_after_provision", label: "Net After Prov.", align: "right", render: r => <span className="font-medium">{fmtINR(r.net_after_provision)}</span>, sortable: true },
-            { key: "ia_remark", label: "IA Remark", render: r => r.ia_remark ? <span className="text-xs">{r.ia_remark}</span> : <span className="mono text-[10px] uppercase text-red-600">missing</span> },
+            { key: "ia_remark", label: "IA Remark", render: r => r.ia_remark ? <span className="text-xs">{r.ia_remark}</span> : <span className="mono text-[10px] uppercase text-crit">missing</span> },
           ]}
           initialSort={{ key: "net_after_provision", dir: "desc" }}
           pageSize={25}

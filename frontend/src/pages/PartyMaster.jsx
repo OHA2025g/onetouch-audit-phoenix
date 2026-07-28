@@ -29,7 +29,7 @@ export default function PartyMaster() {
           columns={[
             { key: "tcode", label: "T-Code", render: (r) => <span className="mono text-[11px]">{r.tcode}</span> },
             { key: "party", label: "Party", render: (r) => <span className="font-medium">{r.party}</span> },
-            { key: "entity", label: "Mapped Entity", render: (r) => <span className="text-sm text-slate-700">{entityName(r)}</span> },
+            { key: "entity", label: "Mapped Entity", render: (r) => <span className="text-sm text-foreground/80">{entityName(r)}</span> },
             { key: "consider", label: "Consider", render: (r) => <span className="mono text-[10px] uppercase">{r.consider}</span> },
           ]}
         />

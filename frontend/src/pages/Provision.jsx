@@ -76,14 +76,14 @@ export default function Provision() {
         title="Provision Adequacy & Recommendations"
         right={
           <div className="flex gap-2">
-            <Link to="/agents?agent=provision&section=remediation" className="mono text-[11px] uppercase border border-slate-300 px-3 py-2">
+            <Link to="/agents?agent=provision&section=remediation" className="mono text-[11px] uppercase border border-border px-3 py-2">
               Agent
             </Link>
             <button
               type="button"
               disabled={busy}
               onClick={recommend}
-              className="mono text-[11px] uppercase bg-slate-900 text-white px-3 py-2 inline-flex items-center gap-1"
+              className="mono text-[11px] uppercase bg-primary text-primary-foreground px-3 py-2 inline-flex items-center gap-1"
             >
               <Sparkles size={12} /> {busy ? "Running…" : "Run band engine"}
             </button>
@@ -91,7 +91,7 @@ export default function Provision() {
         }
       />
 
-      <p className="text-sm text-slate-600 max-w-3xl">
+      <p className="text-sm text-muted-foreground max-w-3xl">
         Deterministic ageing-band rates vs actual provision. Finance HITL approve never mutates{" "}
         <span className="mono text-xs">party.provision</span> - apply in ERP outside OneTouch.
       </p>
@@ -108,12 +108,12 @@ export default function Provision() {
             key={s || "all"}
             type="button"
             onClick={() => setStatus(s)}
-            className={`mono text-[10px] uppercase px-3 py-1.5 border ${status === s ? "border-blue-700 bg-blue-50" : "border-slate-200"}`}
+            className={`mono text-[10px] uppercase px-3 py-1.5 border ${status === s ? "border-primary bg-primary/5" : "border-border"}`}
           >
             {s || "all"} {s ? `(${counts[s] ?? 0})` : ""}
           </button>
         ))}
-        <button type="button" onClick={load} className="mono text-[10px] uppercase border border-slate-200 px-2 py-1.5 inline-flex items-center gap-1">
+        <button type="button" onClick={load} className="mono text-[10px] uppercase border border-border px-2 py-1.5 inline-flex items-center gap-1">
           <RefreshCw size={11} /> Refresh
         </button>
       </div>
@@ -142,7 +142,7 @@ export default function Provision() {
                 <td className="text-right">{((r.recommended_pct || 0) * 100).toFixed(1)}%</td>
                 <td className="text-right">{fmtINR(r.recommended_amt)}</td>
                 <td className="text-right">{fmtINR(r.actual_provision)}</td>
-                <td className={`text-right ${r.gap > 0 ? "text-red-600 font-medium" : "text-slate-700"}`}>{fmtINR(r.gap)}</td>
+                <td className={`text-right ${r.gap > 0 ? "text-crit font-medium" : "text-foreground/80"}`}>{fmtINR(r.gap)}</td>
                 <td className="mono text-[10px] uppercase">{r.status}</td>
                 <td className="space-x-1 whitespace-nowrap">
                   {r.status === "proposed" && (
@@ -160,7 +160,7 @@ export default function Provision() {
             ))}
             {!recs.length && (
               <tr>
-                <td colSpan={9} className="text-sm text-slate-500 p-4">
+                <td colSpan={9} className="text-sm text-muted-foreground p-4">
                   No recommendations - run band engine or the Provision agent.
                 </td>
               </tr>
@@ -170,16 +170,16 @@ export default function Provision() {
       </Card>
 
       <Card className="p-5">
-        <div className="mono text-[10px] uppercase text-slate-500 mb-3">Traditional gap report (&gt;360 ageing)</div>
+        <div className="mono text-[10px] uppercase text-muted-foreground mb-3">Traditional gap report (&gt;360 ageing)</div>
         <DataTable
           testidPrefix="prov"
           rows={report.items || report.cases || []}
           searchKeys={["party", "entity"]}
           columns={[
             { key: "party", label: "Party", render: (r) => <span className="font-medium">{r.party}</span>, sortable: true },
-            { key: "entity", label: "Entity", render: (r) => <span className="text-sm text-slate-700">{entityName(r)}</span> },
+            { key: "entity", label: "Entity", render: (r) => <span className="text-sm text-foreground/80">{entityName(r)}</span> },
             { key: "provision", label: "Provision", align: "right", render: (r) => fmtINR(r.provision), sortable: true },
-            { key: "provision_gap", label: "Gap", align: "right", render: (r) => <span className="text-red-600 font-medium">{fmtINR(r.provision_gap)}</span>, sortable: true },
+            { key: "provision_gap", label: "Gap", align: "right", render: (r) => <span className="text-crit font-medium">{fmtINR(r.provision_gap)}</span>, sortable: true },
             { key: "net_after_provision", label: "Net After Prov.", align: "right", render: (r) => fmtINR(r.net_after_provision) },
           ]}
           initialSort={{ key: "provision_gap", dir: "desc" }}

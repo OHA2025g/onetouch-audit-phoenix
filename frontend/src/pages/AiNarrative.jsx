@@ -26,10 +26,17 @@ export default function AiNarrativePage() {
   const gen = async () => {
     setLoadingN(true);
     try {
-      const { data } = await api.post("/ai/narrative", { context: "CFO Command Center", metrics: k });
+      const { data } = await api.post("/ai/narrative", {
+        context: "CFO Command Center",
+        metrics: k,
+        use_llm: true,
+      });
       const ins = data.insights;
       if (ins?.key_findings?.length) {
-        setN([ins.headline, "", ...ins.key_findings.map((f) => `• ${f}`)].join("\n"));
+        const bullets = ins.key_findings.map((f) =>
+          typeof f === "string" ? f : f.detail || f.title || ""
+        );
+        setN([ins.headline, "", ...bullets.map((b) => `• ${b}`)].join("\n"));
       } else {
         setN(data.narrative);
       }
@@ -65,7 +72,7 @@ export default function AiNarrativePage() {
             <button
               onClick={gen}
               disabled={loadingN}
-              className="mono text-[10px] uppercase border border-slate-300 px-2 py-1.5 hover:border-blue-700 disabled:opacity-50 flex items-center gap-1"
+              className="mono text-[10px] uppercase border border-border px-2 py-1.5 hover:border-primary disabled:opacity-50 flex items-center gap-1"
               data-testid="ai-gen-narrative"
             >
               <Sparkles size={11} /> {loadingN ? "Generating…" : "Generate"}
@@ -74,7 +81,7 @@ export default function AiNarrativePage() {
         />
         <div className="p-6 leading-relaxed whitespace-pre-wrap min-h-[120px]">
           {n || (
-            <span className="text-slate-400 mono text-xs uppercase">
+            <span className="text-muted-foreground mono text-xs uppercase">
               Press generate to compose a 3-4 sentence executive narrative.
             </span>
           )}
@@ -89,7 +96,7 @@ export default function AiNarrativePage() {
             <button
               onClick={draft}
               disabled={loadingM}
-              className="mono text-[10px] uppercase border border-slate-300 px-2 py-1.5 hover:border-blue-700 disabled:opacity-50 flex items-center gap-1"
+              className="mono text-[10px] uppercase border border-border px-2 py-1.5 hover:border-primary disabled:opacity-50 flex items-center gap-1"
               data-testid="ai-gen-memo"
             >
               <Sparkles size={11} /> {loadingM ? "Drafting…" : "Draft"}
@@ -98,7 +105,7 @@ export default function AiNarrativePage() {
         />
         <div className="p-6 leading-relaxed whitespace-pre-wrap min-h-[200px]">
           {memo || (
-            <span className="text-slate-400 mono text-xs uppercase">
+            <span className="text-muted-foreground mono text-xs uppercase">
               Press draft to compose a 4-5 paragraph audit committee memo.
             </span>
           )}

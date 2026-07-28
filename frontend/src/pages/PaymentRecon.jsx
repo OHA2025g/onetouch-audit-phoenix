@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, fmtINR } from "@/lib/api";
-import { Card, SectionHeader, KpiTile } from "@/components/Atoms";
+import { Card, SectionHeader, KpiTile, EmptyState } from "@/components/Atoms";
 import { entityName } from "@/lib/entities";
 import { toast } from "sonner";
 import { RefreshCw, Sparkles, Upload } from "lucide-react";
@@ -77,7 +77,7 @@ export default function PaymentRecon() {
                 type="button"
                 disabled={busy}
                 onClick={runMatch}
-                className="mono text-[11px] uppercase bg-slate-900 text-white px-3 py-2 inline-flex items-center gap-1"
+                className="mono text-[11px] uppercase bg-primary text-primary-foreground px-3 py-2 inline-flex items-center gap-1"
               >
                 <Sparkles size={12} /> {busy ? "Matching…" : "Run matching"}
               </button>
@@ -87,12 +87,12 @@ export default function PaymentRecon() {
       />
 
       <Card className="p-5 space-y-2 max-w-3xl">
-        <div className="mono text-[10px] uppercase text-slate-500">
+        <div className="mono text-[10px] uppercase text-muted-foreground">
           Status · {status?.status || "…"} {status?.source ? `· ${status.source}` : ""}
         </div>
-        <p className="text-sm text-slate-700">{status?.detail}</p>
+        <p className="text-sm text-foreground/80">{status?.detail}</p>
         {!enabled && (
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-muted-foreground">
             Enable with <span className="mono text-xs">OTA_FF_DOMAIN_RECON=true</span> for demo feed, or connect ERP/bank adapters.
           </p>
         )}
@@ -111,7 +111,7 @@ export default function PaymentRecon() {
           </div>
 
           <Card className="overflow-hidden" data-testid="recon-matches">
-            <div className="mono text-[10px] uppercase text-slate-500 p-3 border-b">Matches (HITL · never auto-posts)</div>
+            <div className="mono text-[10px] uppercase text-muted-foreground p-3 border-b">Matches (HITL · never auto-posts)</div>
             <table className="tbl w-full">
               <thead>
                 <tr>
@@ -126,8 +126,14 @@ export default function PaymentRecon() {
               <tbody>
                 {matches.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="text-sm text-slate-500 p-4">
-                      No matches yet - run matching.
+                    <td colSpan={6} className="p-0">
+                      <EmptyState
+                        title="No matches yet"
+                        hint="Run matching against uploaded invoices and bank lines. Approvals never auto-post."
+                        actionLabel="Run matching"
+                        action={runMatch}
+                        className="py-8"
+                      />
                     </td>
                   </tr>
                 )}
@@ -135,7 +141,7 @@ export default function PaymentRecon() {
                   <tr key={m.id}>
                     <td>
                       <div className="font-medium">{m.party}</div>
-                      <div className="text-xs text-slate-500">{entityName(m)}</div>
+                      <div className="text-xs text-muted-foreground">{entityName(m)}</div>
                     </td>
                     <td className="mono text-xs">{m.match_kind}</td>
                     <td className="tabular-nums">{fmtINR(m.matched_amount)}</td>

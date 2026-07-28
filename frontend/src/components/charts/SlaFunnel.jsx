@@ -14,13 +14,13 @@ export function SlaFunnel({ series = [] }) {
     <div className="space-y-2 p-2">
       {series.map((s) => {
         const pct = Math.max(8, ((s.value || 0) / max) * 100);
-        const tone = COLORS[s.key] || "bg-slate-50 border-slate-200 text-slate-800";
+        const tone = COLORS[s.key] || "bg-secondary/60 border-border text-foreground";
         return (
           <div key={s.key} className="flex items-center gap-3">
-            <div className="mono text-[10px] uppercase text-slate-500 w-28 shrink-0">{s.name}</div>
+            <div className="mono text-[10px] uppercase text-muted-foreground w-28 shrink-0">{s.name}</div>
             <div className="flex-1">
               <div
-                className={`border px-3 py-2 mono text-sm font-medium transition-all ${tone} ${s.highlight ? "ring-2 ring-offset-1 ring-slate-800" : ""}`}
+                className={`border px-3 py-2 mono text-sm font-medium transition-all ${tone} ${s.highlight ? "ring-2 ring-offset-1 ring-primary" : ""}`}
                 style={{ width: `${pct}%` }}
               >
                 {s.value}

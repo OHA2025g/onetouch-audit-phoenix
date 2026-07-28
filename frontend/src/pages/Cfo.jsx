@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { api, fmtINR, downloadExport } from "@/lib/api";
 import { entityName, ENTITY_NAMES } from "@/lib/entities";
-import { KpiTile, SectionHeader, Card, CardHeader, Eyebrow, RiskBadge } from "@/components/Atoms";
+import { KpiTile, SectionHeader, Card, CardHeader, Eyebrow, RiskBadge, PrimaryButton, SecondaryButton, PageHeader, EmptyState } from "@/components/Atoms";
 import { Loading, LoadError } from "@/components/Loading";
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, ResponsiveContainer, Tooltip, CartesianGrid, Cell } from "recharts";
 import { Download, FileText, Play, ShieldAlert, Sparkles } from "lucide-react";
@@ -9,6 +9,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { RiskHeatmapGrid, heatmapDrillPath } from "@/components/charts";
+import { readCfoInsightsCache, writeCfoInsightsCache } from "@/lib/cfoInsightsCache";
 
 const FILTER_KEYS = ["entity", "period", "department", "cost_center", "consider"];
 
@@ -135,6 +136,20 @@ export default function CfoCockpit() {
     return params;
   }, [filters]);
 
+  const filterQueryKey = useMemo(() => JSON.stringify(filterQuery), [filterQuery]);
+
+  // Restore session-cached insights when returning to CFO (or matching filters).
+  useEffect(() => {
+    const cached = readCfoInsightsCache(filterQueryKey);
+    if (cached?.insights) {
+      setInsights(cached.insights);
+      setInsightsOpen(cached.open || "cfo-insights");
+    } else {
+      setInsights(null);
+      setInsightsOpen("");
+    }
+  }, [filterQueryKey]);
+
   const kpiPath = (key) => {
     const qs = new URLSearchParams();
     if (filters.entity) qs.set("entity", filters.entity);
@@ -160,8 +175,6 @@ export default function CfoCockpit() {
 
   const clearFilters = () => setSearchParams({}, { replace: true });
 
-  const filterQueryKey = useMemo(() => JSON.stringify(filterQuery), [filterQuery]);
-
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
@@ -185,12 +198,26 @@ export default function CfoCockpit() {
       .catch(() => setForecastSnap(null));
   }, []);
 
+  const persistInsightsOpen = (value) => {
+    setInsightsOpen(value);
+    if (insights) writeCfoInsightsCache(filterQueryKey, insights, value || "cfo-insights");
+  };
+
   const genNarrative = async () => {
     setAiLoading(true);
     try {
-      const { data: nd } = await api.post("/ai/narrative", { context: "CFO Command Center", metrics: data?.kpis || {} });
-      setInsights(nd.insights || null);
-      if (nd.insights) setInsightsOpen("cfo-insights");
+      // Fast path: skip LLM — insights are grounded in live portfolio data.
+      const { data: nd } = await api.post("/ai/narrative", {
+        context: "CFO Command Center",
+        metrics: data?.kpis || {},
+        use_llm: false,
+      });
+      const next = nd.insights || null;
+      setInsights(next);
+      if (next) {
+        setInsightsOpen("cfo-insights");
+        writeCfoInsightsCache(filterQueryKey, next, "cfo-insights");
+      }
     } catch { toast.error("AI generation failed"); }
     setAiLoading(false);
   };
@@ -257,27 +284,20 @@ export default function CfoCockpit() {
 
   return (
     <div data-testid="cfo-cockpit" className="space-y-8 fade-up">
-      {/* Breadcrumb header */}
-      <div>
-        <div className="mono text-[11px] text-slate-500 uppercase tracking-wider mb-1">Home · Workspace · CFO Cockpit</div>
-        <div className="flex items-end justify-between border-b border-slate-200 pb-5">
-          <div>
-            <div className="mono text-[11px] uppercase tracking-wider text-slate-500 mb-2">CFO · Command Center</div>
-            <h1 className="font-serif-display text-[56px] leading-none tracking-tight">Audit Readiness</h1>
-            <div className="mono text-[11px] text-slate-500 uppercase mt-2 tracking-wider">
-              Enterprise view · {new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })} · {scopeLabel}
-              {loading ? " · refreshing…" : ""}
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <Link to="/audit-committee" className="mono text-[11px] uppercase border border-slate-300 px-3 py-2 hover:border-blue-700" data-testid="cta-audit-committee">Audit Committee</Link>
-            <Link to="/risk-heatmap" className="mono text-[11px] uppercase border border-slate-300 px-3 py-2 hover:border-blue-700" data-testid="cta-risk-intel">Risk Intelligence</Link>
-            <button onClick={runControls} className="mono text-[11px] uppercase border border-slate-300 px-3 py-2 hover:border-blue-700 flex items-center gap-1" data-testid="cta-run-controls"><Play size={11}/> Run All Controls</button>
-            <button onClick={exportXlsx} className="mono text-[11px] uppercase bg-blue-700 text-white px-3 py-2 hover:bg-blue-800 flex items-center gap-1" data-testid="cta-export-xlsx"><Download size={11}/> XLSX</button>
-            <button onClick={exportPdf} className="mono text-[11px] uppercase bg-slate-900 text-white px-3 py-2 hover:bg-black flex items-center gap-1" data-testid="cta-export-pdf"><Download size={11}/> Export PDF</button>
-          </div>
-        </div>
-      </div>
+      <PageHeader
+        eyebrow="CFO · Command Center"
+        title="Audit Readiness"
+        subtitle={`Enterprise view · ${new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })} · ${scopeLabel}${loading ? " · refreshing…" : ""}`}
+        right={
+          <>
+            <SecondaryButton as={Link} to="/audit-committee" data-testid="cta-audit-committee">Audit Committee</SecondaryButton>
+            <SecondaryButton as={Link} to="/risk-heatmap" data-testid="cta-risk-intel">Risk Intelligence</SecondaryButton>
+            <SecondaryButton onClick={runControls} data-testid="cta-run-controls"><Play size={11}/> Run All Controls</SecondaryButton>
+            <PrimaryButton onClick={exportXlsx} data-testid="cta-export-xlsx"><Download size={11}/> XLSX</PrimaryButton>
+            <PrimaryButton onClick={exportPdf} data-testid="cta-export-pdf"><Download size={11}/> Export PDF</PrimaryButton>
+          </>
+        }
+      />
 
       {/* Reporting Context filters */}
       <Card className="px-5 py-4" data-testid="cfo-reporting-context">
@@ -287,7 +307,7 @@ export default function CfoCockpit() {
             type="button"
             onClick={clearFilters}
             disabled={!activeFilterCount && filters.period === "2026-02"}
-            className="mono text-[10px] uppercase text-slate-500 hover:text-slate-900 disabled:opacity-40"
+            className="mono text-[10px] uppercase text-muted-foreground hover:text-ink disabled:opacity-40"
             data-testid="cfo-filter-clear"
           >
             Clear
@@ -346,22 +366,22 @@ export default function CfoCockpit() {
           />
         </div>
         {data.filters?.snapshot_missing && (
-          <div className="mt-3 mono text-[11px] text-amber-700 uppercase tracking-wide" data-testid="cfo-filter-snapshot-missing">
+          <div className="mt-3 mono text-[11px] text-warn uppercase tracking-wide" data-testid="cfo-filter-snapshot-missing">
             No ledger snapshot for {filters.period}. Showing empty frame - live period is {data.filters.live_period}.
           </div>
         )}
         {!!filters.department && (
-          <div className="mt-2 mono text-[10px] text-slate-500 uppercase tracking-wide">
+          <div className="mt-2 mono text-[10px] text-muted-foreground uppercase tracking-wide">
             Department filters workflow KPIs / tasks / exceptions. Money tiles still follow entity & region.
           </div>
         )}
         {filters.consider === "not_consider" && (
-          <div className="mt-2 mono text-[10px] text-slate-500 uppercase tracking-wide">
+          <div className="mt-2 mono text-[10px] text-muted-foreground uppercase tracking-wide">
             Showing Partywise rows where Consider/No consider ≠ Consider (e.g. Net Os NIL exclusions).
           </div>
         )}
         {filters.consider === "consider" && (
-          <div className="mt-2 mono text-[10px] text-slate-500 uppercase tracking-wide">
+          <div className="mt-2 mono text-[10px] text-muted-foreground uppercase tracking-wide">
             Showing Partywise managed portfolio (Consider/No consider = Consider).
           </div>
         )}
@@ -398,7 +418,7 @@ export default function CfoCockpit() {
             <div className="eyebrow">Phase 4 · Cash recovery</div>
             <div className="font-medium text-sm">Forecast scenarios (rules v1)</div>
           </div>
-          <Link to="/forecast" className="mono text-[10px] uppercase border border-slate-300 px-2 py-1.5 hover:border-blue-700">
+          <Link to="/forecast" className="mono text-[10px] uppercase border border-border px-2 py-1.5 hover:border-primary">
             Open forecast →
           </Link>
         </div>
@@ -415,21 +435,27 @@ export default function CfoCockpit() {
             ))}
           </div>
         ) : (
-          <p className="text-sm text-slate-500">No forecast yet - run scenarios on the Forecast page.</p>
+          <EmptyState
+            title="No forecast yet"
+            hint="Run cash scenarios on the Forecast page to populate this band."
+            to="/forecast"
+            actionLabel="Open Forecast →"
+            className="py-6"
+          />
         )}
       </Card>
 
       {/* AI Insights + Action queue - collapsible */}
       <Card className="overflow-hidden" data-testid="cfo-ai-insights-card">
-        <Accordion type="single" collapsible value={insightsOpen} onValueChange={setInsightsOpen}>
+        <Accordion type="single" collapsible value={insightsOpen} onValueChange={persistInsightsOpen}>
           <AccordionItem value="cfo-insights" className="border-0">
-            <div className="px-5 py-3 border-b border-slate-200 flex items-center justify-between gap-4">
-              <AccordionTrigger className="flex-1 py-0 hover:no-underline [&>svg]:text-slate-500">
+            <div className="px-5 py-3 border-b border-border flex items-center justify-between gap-4">
+              <AccordionTrigger className="flex-1 py-0 hover:no-underline [&>svg]:text-muted-foreground">
                 <div className="text-left">
                   <div className="eyebrow mb-0.5">Assurance AI</div>
                   <div className="font-medium tracking-tight">CFO AI Insights</div>
                   {!insightsOpen && insights?.headline && (
-                    <p className="text-xs text-slate-500 mt-1 line-clamp-1 font-normal normal-case tracking-normal">{insights.headline}</p>
+                    <p className="text-xs text-muted-foreground mt-1 line-clamp-1 font-normal normal-case tracking-normal">{insights.headline}</p>
                   )}
                 </div>
               </AccordionTrigger>
@@ -437,7 +463,7 @@ export default function CfoCockpit() {
                 type="button"
                 onClick={(e) => { e.stopPropagation(); genNarrative(); }}
                 disabled={aiLoading}
-                className="mono text-[10px] uppercase border border-slate-300 px-2 py-1.5 hover:border-blue-700 disabled:opacity-50 flex items-center gap-1 shrink-0"
+                className="mono text-[10px] uppercase border border-border px-2 py-1.5 hover:border-primary disabled:opacity-50 flex items-center gap-1 shrink-0"
                 data-testid="ai-narrative-refresh"
               >
                 <Sparkles size={11}/> {aiLoading ? "Generating…" : (insights ? "Refresh" : "Generate")}
@@ -450,14 +476,14 @@ export default function CfoCockpit() {
                     <CfoInsightsPanel insights={insights}/>
                   ) : (
                     <>
-                      <div className="mono text-[10px] uppercase text-slate-500 mb-2">PRESS GENERATE TO RUN AI</div>
-                      <p className="text-[15px] leading-relaxed text-slate-800">
-                        Generate a structured executive briefing with exposure snapshot, concentration analysis, and control gaps - grounded in live portfolio data. Priority actions will appear in the Action Queue.
+                      <div className="mono text-[10px] uppercase text-muted-foreground mb-2">PRESS GENERATE FOR INSTANT BRIEFING</div>
+                      <p className="text-[15px] leading-relaxed text-foreground">
+                        Generate a structured executive briefing with exposure snapshot, concentration analysis, and control gaps — grounded in live portfolio data. Insights stay available for this browser session when you navigate away and return.
                       </p>
                     </>
                   )}
                 </div>
-                <div className="border-l border-slate-200 pl-6">
+                <div className="border-l border-border pl-6">
                   <div className="eyebrow mb-3">Action Queue</div>
                   {insights?.priority_actions?.length ? (
                     <PriorityActionsList actions={insights.priority_actions}/>
@@ -482,7 +508,7 @@ export default function CfoCockpit() {
           <CardHeader
             eyebrow="Readiness"
             title="Entity × Risk Band Heatmap"
-            right={<span className="mono text-[10px] uppercase text-slate-500">Lower = Better · Click to drill</span>}
+            right={<span className="mono text-[10px] uppercase text-muted-foreground">Lower = Better · Click to drill</span>}
           />
           <div className="p-5">
             <RiskHeatmapGrid
@@ -500,13 +526,13 @@ export default function CfoCockpit() {
           <div className="p-3">
             <ResponsiveContainer width="100%" height={280}>
               <BarChart data={data.ageing_waterfall} margin={{ top: 10, right: 10, bottom: 30, left: 0 }}>
-                <CartesianGrid strokeDasharray="2 2" stroke="#eee"/>
-                <XAxis dataKey="bucket" tick={{ fontSize: 10, fill: "#64748b", fontFamily: "JetBrains Mono" }} angle={-30} dy={10}/>
-                <YAxis tick={{ fontSize: 10, fill: "#64748b" }} tickFormatter={v => `${(v/1e7).toFixed(0)}Cr`}/>
+                <CartesianGrid strokeDasharray="2 2" stroke="hsl(var(--border))"/>
+                <XAxis dataKey="bucket" tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))", fontFamily: "JetBrains Mono" }} angle={-30} dy={10}/>
+                <YAxis tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} tickFormatter={v => `${(v/1e7).toFixed(0)}Cr`}/>
                 <Tooltip formatter={(v) => fmtINR(v)} contentStyle={{ fontSize: 11, fontFamily: "JetBrains Mono" }}/>
                 <Bar dataKey="amount">
                   {data.ageing_waterfall.map((d, i) => (
-                    <Cell key={i} fill={i < 3 ? "#1d4ed8" : i < 5 ? "#f59e0b" : "#dc2626"}/>
+                    <Cell key={i} fill={i < 3 ? "hsl(var(--chart-1))" : i < 5 ? "hsl(var(--warn))" : "hsl(var(--crit))"}/>
                   ))}
                 </Bar>
               </BarChart>
@@ -517,15 +543,15 @@ export default function CfoCockpit() {
 
       {/* Trends */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <TrendCard title="SLA Breach Trend · 8-Week" data={data.sla_trend} dataKey="breached" stroke="#f59e0b"/>
-        <TrendCard title="Top Failing Controls" data={(data.dept_overdue.length ? data.dept_overdue.map(d => ({ week: d.department, breached: d.count })) : [])} dataKey="breached" stroke="#dc2626" type="bar"/>
-        <TrendCard title="Entity Net Exposure" data={data.entity_exposure.slice(0, 8).map(e => ({ week: entityName(e), breached: e.net_after }))} dataKey="breached" stroke="#dc2626" type="bar"/>
+        <TrendCard title="SLA Breach Trend · 8-Week" data={data.sla_trend} dataKey="breached" stroke="hsl(var(--warn))"/>
+        <TrendCard title="Top Failing Controls" data={(data.dept_overdue.length ? data.dept_overdue.map(d => ({ week: d.department, breached: d.count })) : [])} dataKey="breached" stroke="hsl(var(--crit))" type="bar"/>
+        <TrendCard title="Entity Net Exposure" data={data.entity_exposure.slice(0, 8).map(e => ({ week: entityName(e), breached: e.net_after }))} dataKey="breached" stroke="hsl(var(--crit))" type="bar"/>
       </div>
 
       {/* Top 20 parties by net exposure */}
       <Card>
         <CardHeader eyebrow="Top Unresolved Risks" title="Top 20 Parties by Net Exposure" right={
-          <Link to="/parties" className="mono text-[10px] uppercase text-blue-700 hover:underline" data-testid="cfo-view-all-parties">View all →</Link>
+          <Link to="/parties" className="mono text-[10px] uppercase text-primary hover:underline" data-testid="cfo-view-all-parties">View all →</Link>
         }/>
         <div className="overflow-x-auto">
           <table className="tbl">
@@ -533,13 +559,13 @@ export default function CfoCockpit() {
             <tbody>
               {data.top20.map(p => (
                 <tr key={p.id}>
-                  <td><Link to={`/parties/${p.id}`} className="hover:text-blue-700 font-medium" data-testid={`cfo-top-party-${p.id}`}>{p.party}</Link></td>
-                  <td className="text-sm text-slate-700 text-left">{entityName(p)}</td>
+                  <td><Link to={`/parties/${p.id}`} className="hover:text-primary font-medium" data-testid={`cfo-top-party-${p.id}`}>{p.party}</Link></td>
+                  <td className="text-sm text-foreground/80 text-left">{entityName(p)}</td>
                   <td><RiskBadge band={p.risk_band}/></td>
                   <td className="tabular-nums">{fmtINR(p.net_os)}</td>
-                  <td className="tabular-nums text-slate-600">{fmtINR(p.provision)}</td>
+                  <td className="tabular-nums text-muted-foreground">{fmtINR(p.provision)}</td>
                   <td className="tabular-nums font-medium">{fmtINR(p.net_after_provision)}</td>
-                  <td className="text-xs text-slate-600">{p.ia_remark || <span className="text-red-600 mono text-[10px] uppercase">missing</span>}</td>
+                  <td className="text-xs text-muted-foreground">{p.ia_remark || <span className="text-crit mono text-[10px] uppercase">missing</span>}</td>
                 </tr>
               ))}
             </tbody>
@@ -551,19 +577,19 @@ export default function CfoCockpit() {
 }
 
 const ActionItem = ({ to, count, label }) => (
-  <Link to={to} className="flex items-center justify-between hover:bg-slate-50 px-2 py-1.5 -mx-2">
-    <span className="text-slate-700">{label}</span>
+  <Link to={to} className="flex items-center justify-between hover:bg-secondary/60 px-2 py-1.5 -mx-2">
+    <span className="text-foreground/80">{label}</span>
     <span className="mono text-xs px-2 py-0.5 bg-red-50 text-red-700 tabular-nums">{count}</span>
   </Link>
 );
 
 const InsightDropdown = ({ id, title, count, children }) => (
-  <AccordionItem value={id} className="border border-slate-200 bg-white px-4">
-    <AccordionTrigger className="py-3 hover:no-underline [&>svg]:text-slate-500">
+  <AccordionItem value={id} className="border border-border bg-card px-4">
+    <AccordionTrigger className="py-3 hover:no-underline [&>svg]:text-muted-foreground">
       <span className="flex items-center gap-2">
-        <span className="mono text-[11px] uppercase tracking-wider text-slate-800">{title}</span>
+        <span className="mono text-[11px] uppercase tracking-wider text-foreground">{title}</span>
         {count != null && (
-          <span className="mono text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-600 tabular-nums">{count}</span>
+          <span className="mono text-[10px] px-1.5 py-0.5 bg-secondary text-muted-foreground tabular-nums">{count}</span>
         )}
       </span>
     </AccordionTrigger>
@@ -574,28 +600,48 @@ const InsightDropdown = ({ id, title, count, children }) => (
 const CfoInsightsPanel = ({ insights }) => {
   const exp = insights.exposure || {};
   const wf = insights.workflow_status || {};
-  const keyFindings = insights.key_findings || [];
+  const keyFindings = (insights.key_findings || []).map((f) =>
+    typeof f === "string"
+      ? { id: "custom", detail: f, title: "Finding", href: "/exceptions?status=Open", explanation: f }
+      : f
+  );
   const concentration = (insights.concentration || []).slice(0, 4);
   const controlGaps = (insights.control_gaps || []).slice(0, 4);
+
+  const findingHref = (f) => f.href || (f.id ? `/cfo/insights/key_findings/${f.id}` : "/exceptions?status=Open");
+  const gapHref = (g) =>
+    g.href ||
+    (g.control_id
+      ? `/cfo/insights/control_gaps/${g.control_id}`
+      : `/cfo/insights/control_gaps/${encodeURIComponent(g.gap || "")}`);
+  const entityHref = (row) =>
+    row.href ||
+    (row.entity_code
+      ? `/cfo/insights/concentration/${row.entity_code}`
+      : `/parties?entity=${row.entity_code || ""}`);
 
   return (
     <div className="space-y-5" data-testid="cfo-ai-insights">
       <div className="flex items-start justify-between gap-4">
-        <p className="text-[16px] leading-snug font-medium text-slate-900">{insights.headline}</p>
-        <div className="mono text-[10px] uppercase text-slate-400 shrink-0">{insights.generated_at || "Today"}</div>
+        <p className="text-[16px] leading-snug font-medium text-ink">{insights.headline}</p>
+        <div className="mono text-[10px] uppercase text-muted-foreground shrink-0">{insights.generated_at || "Today"}</div>
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
         {[
-          { label: "Net After Prov.", value: exp.net_after_provision },
-          { label: "> 360 Days", value: exp.exposure_360_plus },
-          { label: "High-Risk Cases", value: exp.high_risk_cases },
-          { label: "Open Exceptions", value: wf.open_exceptions },
-        ].map(item => (
-          <div key={item.label} className="border border-slate-200 px-3 py-2 bg-slate-50/50">
-            <div className="mono text-[9px] uppercase text-slate-500 mb-0.5">{item.label}</div>
-            <div className="text-sm font-medium tabular-nums text-slate-900">{item.value ?? "-"}</div>
-          </div>
+          { label: "Net After Prov.", value: exp.net_after_provision, to: "/kpi/net_after_provision" },
+          { label: "> 360 Days", value: exp.exposure_360_plus, to: "/kpi/exposure_360" },
+          { label: "High-Risk Cases", value: exp.high_risk_cases, to: "/kpi/high_risk_cases" },
+          { label: "Open Exceptions", value: wf.open_exceptions, to: "/exceptions?status=Open" },
+        ].map((item) => (
+          <Link
+            key={item.label}
+            to={item.to}
+            className="border border-border px-3 py-2 bg-secondary/50 hover:border-primary/40 transition-colors"
+          >
+            <div className="mono text-[9px] uppercase text-muted-foreground mb-0.5">{item.label}</div>
+            <div className="text-sm font-medium tabular-nums text-ink">{item.value ?? "-"}</div>
+          </Link>
         ))}
       </div>
 
@@ -608,29 +654,99 @@ const CfoInsightsPanel = ({ insights }) => {
 
       <Accordion type="single" collapsible defaultValue="key-findings" className="space-y-2">
         <InsightDropdown id="key-findings" title="Key Findings" count={keyFindings.length}>
-          <ul className="space-y-2 text-sm text-slate-700 leading-relaxed list-disc pl-4">
-            {keyFindings.map((f, i) => <li key={i}>{f}</li>)}
-          </ul>
+          <div className="space-y-3">
+            {keyFindings.map((f, i) => (
+              <Link
+                key={f.id || i}
+                to={findingHref(f)}
+                className="block border border-border px-3 py-2.5 hover:border-primary/50 hover:bg-secondary/40 transition-colors"
+                data-testid={`cfo-finding-${f.id || i}`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="mono text-[10px] uppercase text-muted-foreground mb-0.5">
+                      {f.title || "Finding"}
+                    </div>
+                    <div className="text-sm text-foreground leading-snug">{f.detail || f}</div>
+                    {f.explanation && (
+                      <p className="text-xs text-muted-foreground mt-1.5 leading-relaxed line-clamp-2">
+                        {f.explanation}
+                      </p>
+                    )}
+                  </div>
+                  <span className="mono text-[10px] uppercase text-primary shrink-0">Drill →</span>
+                </div>
+              </Link>
+            ))}
+          </div>
         </InsightDropdown>
 
         <InsightDropdown id="control-gaps" title="Control Gaps" count={controlGaps.length}>
-          <div className="space-y-2">
+          <div className="space-y-3">
             {controlGaps.map((g, i) => (
-              <div key={i} className="flex items-start justify-between gap-3 text-sm">
-                <span className="text-slate-700 leading-snug">{g.gap}</span>
-                <span className="mono text-[10px] uppercase shrink-0 px-1.5 py-0.5 bg-slate-100 text-slate-700">{g.count}</span>
-              </div>
+              <Link
+                key={g.control_id || g.gap || i}
+                to={gapHref(g)}
+                className="block border border-border px-3 py-2.5 hover:border-primary/50 hover:bg-secondary/40 transition-colors"
+                data-testid={`cfo-gap-${g.control_id || i}`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 mb-0.5">
+                      {g.control_id && (
+                        <span className="mono text-[10px] uppercase text-muted-foreground">{g.control_id}</span>
+                      )}
+                      {g.severity && (
+                        <span className="mono text-[9px] uppercase px-1.5 py-0.5 bg-red-50 text-red-700">
+                          {g.severity}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-sm text-foreground leading-snug">{g.gap}</div>
+                    {g.explanation && (
+                      <p className="text-xs text-muted-foreground mt-1.5 leading-relaxed line-clamp-2">
+                        {g.explanation}
+                      </p>
+                    )}
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <div className="mono text-[10px] uppercase px-1.5 py-0.5 bg-secondary text-foreground/80">
+                      {g.count}
+                    </div>
+                    <div className="mono text-[10px] uppercase text-primary mt-1">Drill →</div>
+                  </div>
+                </div>
+              </Link>
             ))}
           </div>
         </InsightDropdown>
 
         <InsightDropdown id="entity-concentration" title="Entity Concentration" count={concentration.length}>
-          <div className="space-y-2">
+          <div className="space-y-3">
             {concentration.map((row, i) => (
-              <div key={i} className="flex items-center justify-between text-sm border-b border-slate-100 pb-2 last:border-0 last:pb-0">
-                <span className="text-slate-800 font-medium truncate pr-2">{entityName(row)}</span>
-                <span className="mono text-[11px] text-slate-600 shrink-0">{row.net_after} · {row.share_pct}%</span>
-              </div>
+              <Link
+                key={row.entity_code || row.entity || i}
+                to={entityHref(row)}
+                className="block border border-border px-3 py-2.5 hover:border-primary/50 hover:bg-secondary/40 transition-colors"
+                data-testid={`cfo-entity-${row.entity_code || i}`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium text-foreground truncate">{entityName(row)}</div>
+                    {row.explanation && (
+                      <p className="text-xs text-muted-foreground mt-1.5 leading-relaxed line-clamp-2">
+                        {row.explanation}
+                      </p>
+                    )}
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <div className="mono text-[11px] text-muted-foreground">
+                      {row.net_after} · {row.share_pct}%
+                    </div>
+                    <div className="mono text-[10px] uppercase text-primary mt-1">Drill →</div>
+                  </div>
+                </div>
+              </Link>
             ))}
           </div>
         </InsightDropdown>
@@ -642,22 +758,95 @@ const CfoInsightsPanel = ({ insights }) => {
 const PriorityBadge = ({ priority }) => {
   const tone = priority === "P1" ? "bg-red-50 text-red-700 border-red-200"
     : priority === "P2" ? "bg-amber-50 text-amber-800 border-amber-200"
-    : "bg-slate-50 text-slate-700 border-slate-200";
+    : "bg-secondary/60 text-foreground/80 border-border";
   return <span className={`mono text-[10px] uppercase px-1.5 py-0.5 border ${tone}`}>{priority}</span>;
 };
 
+/** Fallback buttons when cached insights predate `actions` enrichment. */
+function resolveActionButtons(item) {
+  if (Array.isArray(item?.actions) && item.actions.length) return item.actions;
+  const text = `${item?.action || ""} ${item?.href || ""}`.toLowerCase();
+  if (text.includes("escalat")) {
+    return [
+      { id: "adjudicate", label: "Adjudicate", href: "/escalation", variant: "primary" },
+      { id: "overdue", label: "View overdue", href: "/tasks/overdue", variant: "secondary" },
+      { id: "agent", label: "Agent pack", href: "/agents?agent=remediation", variant: "secondary" },
+    ];
+  }
+  if (text.includes("sla") || text.includes("breached")) {
+    return [
+      { id: "clear", label: "Clear breaches", href: "/tasks/overdue", variant: "primary" },
+      { id: "sla", label: "SLA tracker", href: "/sla", variant: "secondary" },
+      { id: "escalate", label: "Escalate", href: "/escalation", variant: "secondary" },
+    ];
+  }
+  if (text.includes("reason") || text.includes("ia remark") || text.includes("evidence gap")) {
+    return [
+      { id: "reasons", label: "Review reasons", href: "/reasons", variant: "primary" },
+      { id: "exceptions", label: "Open exceptions", href: "/exceptions?status=Open&control_id=AR-EVD-001", variant: "secondary" },
+      { id: "parties", label: "Party register", href: "/parties", variant: "secondary" },
+    ];
+  }
+  if (text.includes("control") || text.includes("control_gaps")) {
+    return [
+      { id: "open", label: "Open cases", href: item.href || "/controls/failed", variant: "primary" },
+      { id: "register", label: "Exception register", href: "/exceptions?status=Open", variant: "secondary" },
+      { id: "failed", label: "Failed controls", href: "/controls/failed", variant: "secondary" },
+    ];
+  }
+  if (text.includes("evidence") || text.includes("upload")) {
+    return [
+      { id: "upload", label: "Upload evidence", href: "/evidence", variant: "primary" },
+      { id: "requests", label: "Evidence requests", href: "/evidence/requests", variant: "secondary" },
+      { id: "tasks", label: "Open tasks", href: "/tasks", variant: "secondary" },
+    ];
+  }
+  if (item?.href) {
+    return [{ id: "open", label: "Take action", href: item.href, variant: "primary" }];
+  }
+  return [];
+}
+
 const PriorityActionsList = ({ actions }) => (
   <div className="space-y-2.5" data-testid="cfo-priority-actions">
-    {(actions || []).slice(0, 5).map((a, i) => (
-      <div key={i} className="text-sm border border-slate-200 px-3 py-2.5 bg-white">
-        <div className="flex items-center gap-2 mb-1.5">
-          <PriorityBadge priority={a.priority}/>
-          <span className="mono text-[10px] uppercase text-slate-500">{a.owner}</span>
+    {(actions || []).slice(0, 5).map((a, i) => {
+      const buttons = resolveActionButtons(a);
+      return (
+        <div
+          key={a.id || i}
+          className="text-sm border border-border px-3 py-2.5 bg-card space-y-2.5"
+          data-testid={`cfo-action-card-${a.id || i}`}
+        >
+          <div className="flex items-center gap-2">
+            <PriorityBadge priority={a.priority}/>
+            <span className="mono text-[10px] uppercase text-muted-foreground">{a.owner}</span>
+          </div>
+          <div className="text-foreground leading-snug">{a.action}</div>
+          <div className="mono text-[10px] text-muted-foreground">{a.metric}</div>
+          {buttons.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 pt-0.5">
+              {buttons.map((btn) => {
+                const primary = btn.variant === "primary";
+                return (
+                  <Link
+                    key={btn.id || btn.href}
+                    to={btn.href}
+                    className={
+                      primary
+                        ? "mono text-[10px] uppercase px-2.5 py-1.5 bg-primary text-primary-foreground hover:opacity-90"
+                        : "mono text-[10px] uppercase px-2.5 py-1.5 border border-border hover:border-primary text-foreground"
+                    }
+                    data-testid={`cfo-action-btn-${a.id || i}-${btn.id || "go"}`}
+                  >
+                    {btn.label}
+                  </Link>
+                );
+              })}
+            </div>
+          )}
         </div>
-        <div className="text-slate-800 leading-snug">{a.action}</div>
-        <div className="mono text-[10px] text-slate-500 mt-1.5">{a.metric}</div>
-      </div>
-    ))}
+      );
+    })}
   </div>
 );
 
@@ -668,17 +857,17 @@ const TrendCard = ({ title, data, dataKey, stroke, type = "line" }) => (
       <ResponsiveContainer width="100%" height={180}>
         {type === "bar" ? (
           <BarChart data={data}>
-            <CartesianGrid strokeDasharray="2 2" stroke="#eee"/>
-            <XAxis dataKey="week" tick={{ fontSize: 10, fill: "#64748b", fontFamily: "JetBrains Mono" }}/>
-            <YAxis tick={{ fontSize: 10, fill: "#64748b" }} tickFormatter={v => v >= 1e6 ? `${(v/1e7).toFixed(0)}Cr` : v}/>
+            <CartesianGrid strokeDasharray="2 2" stroke="hsl(var(--border))"/>
+            <XAxis dataKey="week" tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))", fontFamily: "JetBrains Mono" }}/>
+            <YAxis tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} tickFormatter={v => v >= 1e6 ? `${(v/1e7).toFixed(0)}Cr` : v}/>
             <Tooltip formatter={v => v >= 1e6 ? fmtINR(v) : v} contentStyle={{ fontSize: 11 }}/>
             <Bar dataKey={dataKey} fill={stroke}/>
           </BarChart>
         ) : (
           <LineChart data={data}>
-            <CartesianGrid strokeDasharray="2 2" stroke="#eee"/>
-            <XAxis dataKey="week" tick={{ fontSize: 10, fill: "#64748b", fontFamily: "JetBrains Mono" }}/>
-            <YAxis tick={{ fontSize: 10, fill: "#64748b" }}/>
+            <CartesianGrid strokeDasharray="2 2" stroke="hsl(var(--border))"/>
+            <XAxis dataKey="week" tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))", fontFamily: "JetBrains Mono" }}/>
+            <YAxis tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}/>
             <Tooltip contentStyle={{ fontSize: 11 }}/>
             <Line type="monotone" dataKey={dataKey} stroke={stroke} strokeWidth={2} dot={{ r: 3 }}/>
           </LineChart>
@@ -695,7 +884,7 @@ const FilterSelect = ({ label, value, onChange, options, testid }) => (
       data-testid={testid}
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className="w-full border border-slate-300 px-2 py-1.5 text-xs mono uppercase tracking-wide bg-white focus:border-blue-700 outline-none"
+      className="w-full border border-border px-2 py-1.5 text-xs mono uppercase tracking-wide bg-card focus:border-primary outline-none"
     >
       {options.map((o) => (
         <option key={`${o.value}-${o.label}`} value={o.value}>{o.label}</option>

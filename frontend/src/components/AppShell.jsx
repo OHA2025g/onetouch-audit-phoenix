@@ -45,41 +45,41 @@ export default function AppShell() {
   };
 
   return (
-    <div className="min-h-screen bg-white text-slate-900 flex" data-workspace={workspaceId}>
+    <div className="min-h-screen bg-background text-foreground flex" data-workspace={workspaceId}>
       <aside
         className={cn(
-          "border-r border-slate-200 bg-white transition-all duration-200 sticky top-0 h-screen overflow-y-auto",
-          collapsed ? "w-[64px]" : "w-[260px]"
+          "border-r border-border bg-card transition-all duration-200 sticky top-0 h-screen overflow-y-auto",
+          collapsed ? "w-[64px]" : "w-[268px]"
         )}
         data-testid="app-sidebar"
         data-workspace={workspaceId}
       >
-        <div className="px-4 py-4 flex items-center justify-between">
+        <div className="px-4 py-5 flex items-center justify-between">
           {!collapsed && (
             <div>
-              <div className="font-serif-display text-lg leading-none">OneTouch</div>
-              <div className="mono text-[10px] uppercase tracking-[0.18em] text-slate-500 mt-1">Audit · AI</div>
+              <div className="font-serif-display text-xl leading-none text-ink">OneTouch</div>
+              <div className="mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground mt-1.5">Audit · AI</div>
             </div>
           )}
           <button
             data-testid="sidebar-collapse-btn"
             onClick={() => setCollapsed((c) => !c)}
-            className="p-1.5 hover:bg-slate-100 rounded text-slate-500"
+            className="p-1.5 hover:bg-secondary rounded text-muted-foreground"
           >
             {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
           </button>
         </div>
 
         {!collapsed && (
-          <div className="px-4 pb-3 border-b border-slate-100 mb-2">
+          <div className="px-4 pb-3 border-b border-border mb-2">
             <div className="eyebrow mb-1">Workspace</div>
-            <div className="text-[12px] font-medium text-slate-800 leading-snug" data-testid="workspace-label">
+            <div className="text-[13px] font-medium text-ink leading-snug" data-testid="workspace-label">
               {workspaceMeta.label}
             </div>
             <button
               type="button"
               onClick={switchWorkspace}
-              className="mt-2 mono text-[10px] uppercase inline-flex items-center gap-1 text-slate-500 hover:text-blue-700"
+              className="mt-2 mono text-[10px] uppercase inline-flex items-center gap-1 text-muted-foreground hover:text-primary transition-colors"
               data-testid="switch-workspace-btn"
             >
               <ArrowLeftRight size={11} /> Switch workspace
@@ -93,14 +93,14 @@ export default function AppShell() {
             <div key={sec.section} className="mb-3">
               {!collapsed && (
                 <button
-                  className="w-full flex items-center justify-between px-2 py-1 eyebrow hover:text-slate-900"
+                  className="w-full flex items-center justify-between px-2 py-1 eyebrow hover:text-foreground"
                   onClick={() => setOpenSection((s) => ({ ...s, [sec.section]: !s[sec.section] }))}
                   data-testid={`nav-section-${sec.section.replace(/\s+/g, "-").toLowerCase()}`}
                 >
                   <span>{sec.section}</span>
                   <ChevronDown
                     size={12}
-                    className={cn("transition-transform", !openSection[sec.section] && "-rotate-90")}
+                    className={cn("transition-transform duration-200", !openSection[sec.section] && "-rotate-90")}
                   />
                 </button>
               )}
@@ -115,15 +115,15 @@ export default function AppShell() {
                         data-testid={`nav-${it.id}`}
                         className={({ isActive }) =>
                           cn(
-                            "flex items-center gap-2.5 px-2 py-1.5 text-[13px] text-slate-700 rounded-sm",
+                            "flex items-center gap-2.5 px-2.5 py-1.5 text-[13px] text-foreground/80 rounded-sm transition-colors",
                             collapsed && "justify-center",
                             isActive
-                              ? "bg-slate-100 text-slate-900 border-l-2 border-blue-700 -ml-px pl-[7px]"
-                              : "hover:bg-slate-50"
+                              ? "bg-secondary text-ink font-medium nav-active-rail pl-3"
+                              : "hover:bg-secondary/70"
                           )
                         }
                       >
-                        <Icon size={15} className="shrink-0 text-slate-500" />
+                        <Icon size={15} className="shrink-0 text-muted-foreground" />
                         {!collapsed && <span className="truncate">{it.label}</span>}
                       </NavLink>
                     );
@@ -134,16 +134,16 @@ export default function AppShell() {
           ))}
         </nav>
         {!collapsed && user && (
-          <div className="border-t border-slate-200 px-4 py-3 sticky bottom-0 bg-white">
+          <div className="border-t border-border px-4 py-3 sticky bottom-0 bg-card">
             <div className="eyebrow mb-1">Signed in</div>
-            <div className="text-sm font-medium">{user.name}</div>
-            <div className="mono text-[10px] uppercase text-slate-500">{user.role}</div>
+            <div className="text-sm font-medium text-ink">{user.name}</div>
+            <div className="mono text-[10px] uppercase text-muted-foreground">{user.role}</div>
             <button
               onClick={() => {
                 logout();
                 nav("/login");
               }}
-              className="mt-2 mono text-[11px] flex items-center gap-1 text-slate-500 hover:text-red-600"
+              className="mt-2 mono text-[11px] flex items-center gap-1 text-muted-foreground hover:text-crit transition-colors"
               data-testid="logout-btn"
             >
               <LogOut size={12} /> Sign out
@@ -152,9 +152,9 @@ export default function AppShell() {
         )}
       </aside>
 
-      <main className="flex-1 min-w-0 bg-grid">
+      <main className="flex-1 min-w-0 bg-app">
         <TopBar workspaceLabel={workspaceMeta.label} />
-        <div className="px-8 py-6">
+        <div className="px-8 py-6 fade-up">
           <Outlet />
         </div>
       </main>
@@ -221,17 +221,17 @@ function TopBar({ workspaceLabel }) {
   };
 
   return (
-    <div className="h-[52px] border-b border-slate-200 bg-white/80 backdrop-blur sticky top-0 z-10 flex items-center justify-between px-6">
+    <div className="h-[54px] border-b border-border bg-card/90 backdrop-blur sticky top-0 z-10 flex items-center justify-between px-6">
       <div className="flex items-center gap-4">
-        <span className="mono text-[11px] text-emerald-700 flex items-center gap-1.5">
-          <span className="inline-block w-1.5 h-1.5 bg-emerald-500 rounded-full pulse-dot" /> SYSTEM · LIVE
+        <span className="mono text-[11px] text-accent flex items-center gap-1.5">
+          <span className="inline-block w-1.5 h-1.5 bg-accent rounded-full pulse-dot" /> SYSTEM · LIVE
         </span>
         {workspaceLabel && (
-          <span className="mono text-[10px] uppercase tracking-wider text-slate-500 hidden md:inline" data-testid="topbar-workspace">
+          <span className="mono text-[10px] uppercase tracking-wider text-muted-foreground hidden md:inline" data-testid="topbar-workspace">
             {workspaceLabel}
           </span>
         )}
-        <span className="mono text-[11px] text-slate-500 uppercase tracking-wider">
+        <span className="mono text-[11px] text-muted-foreground uppercase tracking-wider">
           {now.toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short" }).toUpperCase()},{" "}
           {now.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false })} IST
         </span>
@@ -241,49 +241,49 @@ function TopBar({ workspaceLabel }) {
           <button
             type="button"
             onClick={() => { setSearchOpen((o) => !o); setNotifOpen(false); }}
-            className="mono text-[11px] uppercase text-slate-600 hover:text-slate-900 flex items-center gap-1 px-2 py-1 border border-slate-200"
+            className="mono text-[11px] uppercase text-muted-foreground hover:text-foreground flex items-center gap-1 px-2 py-1 border border-border bg-card hover:border-primary/40 transition-colors"
             data-testid="search-btn"
           >
             <Search size={12} /> Search
           </button>
           {searchOpen && (
             <div
-              className="absolute right-0 top-full mt-1 w-[360px] bg-white border border-slate-200 shadow-lg z-30"
+              className="absolute right-0 top-full mt-1 w-[360px] bg-card border border-border shadow-lg z-30"
               data-testid="search-panel"
             >
-              <div className="flex items-center gap-2 border-b border-slate-100 px-3 py-2">
-                <Search size={12} className="text-slate-400" />
+              <div className="flex items-center gap-2 border-b border-border px-3 py-2">
+                <Search size={12} className="text-muted-foreground" />
                 <input
                   autoFocus
                   value={searchQ}
                   onChange={(e) => setSearchQ(e.target.value)}
                   placeholder="Parties, tasks, exceptions…"
-                  className="flex-1 text-sm outline-none"
+                  className="flex-1 text-sm outline-none bg-transparent"
                   data-testid="search-input"
                 />
-                <button type="button" onClick={() => setSearchOpen(false)} className="text-slate-400 hover:text-slate-700">
+                <button type="button" onClick={() => setSearchOpen(false)} className="text-muted-foreground hover:text-foreground">
                   <X size={14} />
                 </button>
               </div>
               <div className="max-h-80 overflow-y-auto">
-                {searchBusy && <div className="px-3 py-2 text-xs text-slate-500">Searching…</div>}
+                {searchBusy && <div className="px-3 py-2 text-xs text-muted-foreground">Searching…</div>}
                 {!searchBusy && searchQ.trim().length >= 2 && searchHits.length === 0 && (
-                  <div className="px-3 py-2 text-xs text-slate-500">No matches</div>
+                  <div className="px-3 py-2 text-xs text-muted-foreground">No matches</div>
                 )}
                 {searchHits.map((hit) => (
                   <button
                     key={`${hit.type}-${hit.id}`}
                     type="button"
-                    className="w-full text-left px-3 py-2 hover:bg-slate-50 border-b border-slate-50"
+                    className="w-full text-left px-3 py-2 hover:bg-secondary/70 border-b border-border/60"
                     data-testid={`search-hit-${hit.type}-${hit.id}`}
                     onClick={() => {
                       setSearchOpen(false);
                       nav(hit.href || "/");
                     }}
                   >
-                    <div className="mono text-[10px] uppercase text-slate-400">{hit.type}</div>
-                    <div className="text-sm font-medium truncate">{hit.title}</div>
-                    <div className="text-xs text-slate-500 truncate">{hit.subtitle}</div>
+                    <div className="mono text-[10px] uppercase text-muted-foreground">{hit.type}</div>
+                    <div className="text-sm font-medium truncate text-ink">{hit.title}</div>
+                    <div className="text-xs text-muted-foreground truncate">{hit.subtitle}</div>
                   </button>
                 ))}
               </div>
@@ -295,37 +295,37 @@ function TopBar({ workspaceLabel }) {
           <button
             type="button"
             onClick={() => { setNotifOpen((o) => !o); setSearchOpen(false); if (!notifOpen) loadNotifs(); }}
-            className="p-1.5 hover:bg-slate-100 text-slate-600 relative"
+            className="p-1.5 hover:bg-secondary text-muted-foreground relative"
             data-testid="notifications-btn"
           >
             <Bell size={14} />
             {unread > 0 && (
-              <span className="absolute top-0.5 right-0.5 inline-block w-1.5 h-1.5 bg-red-500 rounded-full" />
+              <span className="absolute top-0.5 right-0.5 inline-block w-1.5 h-1.5 bg-crit rounded-full" />
             )}
           </button>
           {notifOpen && (
             <div
-              className="absolute right-0 top-full mt-1 w-96 bg-white border border-slate-200 shadow-lg z-30"
+              className="absolute right-0 top-full mt-1 w-96 bg-card border border-border shadow-lg z-30"
               data-testid="notifications-panel"
             >
-              <div className="flex items-center justify-between px-3 py-2 border-b border-slate-100">
+              <div className="flex items-center justify-between px-3 py-2 border-b border-border">
                 <span className="eyebrow">Notifications · {unread} unread</span>
                 <div className="flex items-center gap-2">
-                  <button type="button" onClick={markAllRead} className="mono text-[10px] uppercase text-blue-700" data-testid="notifications-read-all">
+                  <button type="button" onClick={markAllRead} className="mono text-[10px] uppercase text-primary" data-testid="notifications-read-all">
                     Mark all read
                   </button>
-                  <Link to="/config/notifications" onClick={() => setNotifOpen(false)} className="mono text-[10px] uppercase text-slate-500 hover:text-slate-900">
+                  <Link to="/config/notifications" onClick={() => setNotifOpen(false)} className="mono text-[10px] uppercase text-muted-foreground hover:text-foreground">
                     Open
                   </Link>
                 </div>
               </div>
               <div className="max-h-96 overflow-y-auto">
-                {notifs.length === 0 && <div className="px-3 py-3 text-xs text-slate-500">No notifications</div>}
+                {notifs.length === 0 && <div className="px-3 py-3 text-xs text-muted-foreground">No notifications</div>}
                 {notifs.slice(0, 20).map((n) => (
                   <button
                     key={n.id}
                     type="button"
-                    className={cn("w-full text-left px-3 py-2 border-b border-slate-50 hover:bg-slate-50", !n.read && "bg-blue-50/40")}
+                    className={cn("w-full text-left px-3 py-2 border-b border-border/60 hover:bg-secondary/70", !n.read && "bg-primary/5")}
                     data-testid={`notif-item-${n.id}`}
                     onClick={async () => {
                       try {
@@ -338,8 +338,8 @@ function TopBar({ workspaceLabel }) {
                       }
                     }}
                   >
-                    <div className="mono text-[10px] uppercase text-slate-400">{n.type} · {n.priority}</div>
-                    <div className="text-sm">{n.title}</div>
+                    <div className="mono text-[10px] uppercase text-muted-foreground">{n.type} · {n.priority}</div>
+                    <div className="text-sm text-ink">{n.title}</div>
                   </button>
                 ))}
               </div>
@@ -351,25 +351,25 @@ function TopBar({ workspaceLabel }) {
           <div className="relative">
             <button
               onClick={() => setOpenSwitch((o) => !o)}
-              className="flex items-center gap-2 px-2 py-1 border border-slate-200 hover:bg-slate-50"
+              className="flex items-center gap-2 px-2 py-1 border border-border bg-card hover:border-primary/40 transition-colors"
               data-testid="role-switcher-btn"
             >
-              <span className="w-6 h-6 bg-slate-900 text-white text-[10px] flex items-center justify-center font-medium">
+              <span className="w-6 h-6 bg-primary text-primary-foreground text-[10px] flex items-center justify-center font-medium">
                 {user.name
                   .split(" ")
                   .map((x) => x[0])
                   .slice(0, 2)
                   .join("")}
               </span>
-              <span className="mono text-[11px] uppercase text-slate-700">{user.role}</span>
-              <ChevronDown size={12} className="text-slate-500" />
+              <span className="mono text-[11px] uppercase text-foreground">{user.role}</span>
+              <ChevronDown size={12} className="text-muted-foreground" />
             </button>
             {openSwitch && (
               <div
-                className="absolute right-0 top-full mt-1 w-80 bg-white border border-slate-200 shadow-lg z-20"
+                className="absolute right-0 top-full mt-1 w-80 bg-card border border-border shadow-lg z-20"
                 data-testid="role-switcher-menu"
               >
-                <div className="eyebrow px-3 py-2 border-b border-slate-200">Switch User · Demo</div>
+                <div className="eyebrow px-3 py-2 border-b border-border">Switch User · Demo</div>
                 <div className="max-h-96 overflow-y-auto">
                   {users.map((u) => (
                     <button
@@ -380,12 +380,12 @@ function TopBar({ workspaceLabel }) {
                         window.location.reload();
                       }}
                       className={cn(
-                        "w-full px-3 py-2 flex items-start gap-3 hover:bg-slate-50 text-left",
-                        u.email === user.email && "bg-slate-50"
+                        "w-full px-3 py-2 flex items-start gap-3 hover:bg-secondary/70 text-left",
+                        u.email === user.email && "bg-secondary"
                       )}
                       data-testid={`switch-user-${u.id}`}
                     >
-                      <span className="w-7 h-7 bg-slate-100 text-slate-700 text-[10px] flex items-center justify-center mt-0.5">
+                      <span className="w-7 h-7 bg-secondary text-foreground text-[10px] flex items-center justify-center mt-0.5 border border-border">
                         {u.name
                           .split(" ")
                           .map((x) => x[0])
@@ -393,9 +393,9 @@ function TopBar({ workspaceLabel }) {
                           .join("")}
                       </span>
                       <div className="flex-1 min-w-0">
-                        <div className="text-sm font-medium">{u.name}</div>
-                        <div className="mono text-[10px] text-slate-500 uppercase">{u.role}</div>
-                        <div className="mono text-[10px] text-slate-400 truncate">{u.email}</div>
+                        <div className="text-sm font-medium text-ink">{u.name}</div>
+                        <div className="mono text-[10px] text-muted-foreground uppercase">{u.role}</div>
+                        <div className="mono text-[10px] text-muted-foreground/80 truncate">{u.email}</div>
                       </div>
                     </button>
                   ))}

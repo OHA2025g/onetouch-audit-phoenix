@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, fmtINR } from "@/lib/api";
-import { Card, SectionHeader } from "@/components/Atoms";
+import { Card, SectionHeader, EmptyState } from "@/components/Atoms";
 import { RefreshCw, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
@@ -77,14 +77,14 @@ export default function Disputes() {
         title="Disputes & Waivers"
         right={
           <div className="flex gap-2">
-            <Link to="/agents?agent=dispute_waiver&section=remediation" className="mono text-[11px] uppercase border border-slate-300 px-3 py-2">
+            <Link to="/agents?agent=dispute_waiver&section=remediation" className="mono text-[11px] uppercase border border-border px-3 py-2">
               Agent
             </Link>
             <button
               type="button"
               disabled={busy}
               onClick={promote}
-              className="mono text-[11px] uppercase bg-slate-900 text-white px-3 py-2 inline-flex items-center gap-1"
+              className="mono text-[11px] uppercase bg-primary text-primary-foreground px-3 py-2 inline-flex items-center gap-1"
             >
               <Sparkles size={12} /> {busy ? "Promoting…" : "Promote from keywords"}
             </button>
@@ -92,7 +92,7 @@ export default function Disputes() {
         }
       />
 
-      <p className="text-sm text-slate-600 max-w-3xl">
+      <p className="text-sm text-muted-foreground max-w-3xl">
         Structured dispute cases replace keyword-only remarks. Waivers require distinct dual-role approval -
         maker cannot self-approve; never auto-posts write-offs.
       </p>
@@ -103,12 +103,12 @@ export default function Disputes() {
             key={s || "all"}
             type="button"
             onClick={() => setStatus(s)}
-            className={`mono text-[10px] uppercase px-3 py-1.5 border ${status === s ? "border-blue-700 bg-blue-50" : "border-slate-200"}`}
+            className={`mono text-[10px] uppercase px-3 py-1.5 border ${status === s ? "border-primary bg-primary/5" : "border-border"}`}
           >
             {s || "all"} {s ? `(${counts[s] ?? 0})` : ""}
           </button>
         ))}
-        <button type="button" onClick={load} className="mono text-[10px] uppercase border border-slate-200 px-2 py-1.5 inline-flex items-center gap-1">
+        <button type="button" onClick={load} className="mono text-[10px] uppercase border border-border px-2 py-1.5 inline-flex items-center gap-1">
           <RefreshCw size={11} /> Refresh
         </button>
       </div>
@@ -128,7 +128,7 @@ export default function Disputes() {
           </thead>
           <tbody>
             {items.map((d) => (
-              <tr key={d.id} className={selected?.id === d.id ? "bg-blue-50" : ""}>
+              <tr key={d.id} className={selected?.id === d.id ? "bg-primary/5" : ""}>
                 <td className="mono text-xs">{d.id}</td>
                 <td>
                   <button type="button" className="text-left font-medium hover:underline" onClick={() => setSelected(d)}>
@@ -155,8 +155,14 @@ export default function Disputes() {
             ))}
             {!items.length && (
               <tr>
-                <td colSpan={7} className="text-sm text-slate-500 p-4">
-                  No cases yet - promote from IA keyword remarks or create via API.
+                <td colSpan={7} className="p-0">
+                  <EmptyState
+                    title="No cases yet"
+                    hint="Promote disputes from IA keyword remarks, or open an ageing task with a dispute flag."
+                    actionLabel="Promote from IA"
+                    action={promote}
+                    className="py-8"
+                  />
                 </td>
               </tr>
             )}
@@ -165,7 +171,7 @@ export default function Disputes() {
       </Card>
 
       <Card className="p-4">
-        <div className="mono text-[10px] uppercase text-slate-500 mb-3">Waivers (SoD dual approval)</div>
+        <div className="mono text-[10px] uppercase text-muted-foreground mb-3">Waivers (SoD dual approval)</div>
         <table className="tbl w-full">
           <thead>
             <tr>
@@ -196,7 +202,13 @@ export default function Disputes() {
             ))}
             {!waivers.length && (
               <tr>
-                <td colSpan={6} className="text-sm text-slate-500 p-3">No waivers yet.</td>
+                <td colSpan={6} className="p-0">
+                  <EmptyState
+                    title="No waivers yet"
+                    hint="Open a dispute case and propose a waiver for SoD dual approval."
+                    className="py-6"
+                  />
+                </td>
               </tr>
             )}
           </tbody>

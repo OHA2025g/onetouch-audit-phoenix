@@ -59,9 +59,9 @@ export default function HeatmapDrilldown() {
         if (c.key === "risk_band") return <RiskBadge band={row.risk_band} />;
         if (c.key === "ia_remark_missing") {
           return row.ia_remark_missing ? (
-            <span className="mono text-[10px] uppercase text-red-600">Missing</span>
+            <span className="mono text-[10px] uppercase text-crit">Missing</span>
           ) : (
-            <span className="mono text-[10px] uppercase text-slate-400">OK</span>
+            <span className="mono text-[10px] uppercase text-muted-foreground">OK</span>
           );
         }
         if (c.format === "inr") return <span className="tabular-nums">{fmtINR(row[c.key])}</span>;
@@ -77,10 +77,10 @@ export default function HeatmapDrilldown() {
   if (error && !data) {
     return (
       <div className="space-y-4 fade-up" data-testid="heatmap-drill-error">
-        <Link to="/risk-heatmap" className="mono text-[11px] uppercase text-slate-500 flex items-center gap-1 hover:text-slate-900">
+        <Link to="/risk-heatmap" className="mono text-[11px] uppercase text-muted-foreground flex items-center gap-1 hover:text-ink">
           <ArrowLeft size={11} /> Back to Heatmap
         </Link>
-        <Card className="p-8 text-center text-red-700">{error}</Card>
+        <Card className="p-8 text-center text-crit">{error}</Card>
       </div>
     );
   }
@@ -92,10 +92,10 @@ export default function HeatmapDrilldown() {
     <div data-testid="heatmap-drill-page" className="space-y-6 fade-up">
       <div>
         <div className="flex flex-wrap gap-4 mb-3">
-          <Link to="/risk-heatmap" className="mono text-[11px] uppercase text-slate-500 flex items-center gap-1 hover:text-slate-900">
+          <Link to="/risk-heatmap" className="mono text-[11px] uppercase text-muted-foreground flex items-center gap-1 hover:text-ink">
             <ArrowLeft size={11} /> Heatmap
           </Link>
-          <Link to="/cfo" className="mono text-[11px] uppercase text-slate-500 hover:text-slate-900">
+          <Link to="/cfo" className="mono text-[11px] uppercase text-muted-foreground hover:text-ink">
             CFO
           </Link>
         </div>
@@ -106,18 +106,18 @@ export default function HeatmapDrilldown() {
             <div className="flex items-center gap-2">
               <Link
                 to={`/agents?agent=investigate${entity ? `&entity=${encodeURIComponent(entity)}` : ""}${band ? `&band=${encodeURIComponent(band)}` : ""}`}
-                className="mono text-[10px] uppercase border border-slate-300 px-2.5 py-1.5 hover:border-blue-700 hover:text-blue-800 inline-flex items-center gap-1"
+                className="mono text-[10px] uppercase border border-border px-2.5 py-1.5 hover:border-primary hover:text-blue-800 inline-flex items-center gap-1"
                 data-testid="heatmap-investigate-agent"
               >
                 <Bot size={11} /> Investigate
               </Link>
-              <span className="mono text-[11px] uppercase text-slate-500">Entity × Band</span>
+              <span className="mono text-[11px] uppercase text-muted-foreground">Entity × Band</span>
             </div>
           }
         />
         <div className="flex flex-wrap items-end gap-4 mt-2">
           <div className="text-4xl font-medium tracking-tight tabular-nums">{data.formatted_value}</div>
-          <div className="mono text-[11px] uppercase text-slate-500">
+          <div className="mono text-[11px] uppercase text-muted-foreground">
             {data.drivers?.total_matching ?? 0} contributing parties
           </div>
         </div>
@@ -125,11 +125,11 @@ export default function HeatmapDrilldown() {
 
       {/* Scope chips */}
       <div className="flex flex-wrap gap-2 items-center" data-testid="heatmap-scope-chips">
-        <span className="mono text-[10px] uppercase text-slate-500 mr-1">Scope</span>
+        <span className="mono text-[10px] uppercase text-muted-foreground mr-1">Scope</span>
         {data.scope?.entity && (
           <button
             type="button"
-            className="mono text-[10px] uppercase px-2.5 py-1 border border-blue-700 bg-blue-50 text-blue-800"
+            className="mono text-[10px] uppercase px-2.5 py-1 border border-primary bg-primary/5 text-blue-800"
             onClick={() => setScope({ clearBand: true })}
             title="Keep entity, clear band"
           >
@@ -139,7 +139,7 @@ export default function HeatmapDrilldown() {
         {data.scope?.band && (
           <button
             type="button"
-            className="mono text-[10px] uppercase px-2.5 py-1 border border-slate-900 bg-slate-900 text-white"
+            className="mono text-[10px] uppercase px-2.5 py-1 border border-primary bg-primary text-primary-foreground"
             onClick={() => setScope({ clearEntity: true })}
             title="Keep band, clear entity"
           >
@@ -153,7 +153,7 @@ export default function HeatmapDrilldown() {
               type="button"
               onClick={() => setScope({ band: b })}
               className={`mono text-[10px] uppercase px-2.5 py-1 border ${
-                band === b ? "border-red-600 text-red-700 bg-red-50" : "border-slate-300 hover:border-slate-500"
+                band === b ? "border-red-600 text-crit bg-red-50" : "border-border hover:border-primary/40"
               }`}
             >
               {b}
@@ -164,7 +164,7 @@ export default function HeatmapDrilldown() {
       {data.insight_bullets?.length > 0 && (
         <Card className="p-5">
           <div className="eyebrow mb-2">Key insights</div>
-          <ul className="space-y-1.5 text-sm text-slate-700 list-disc pl-4">
+          <ul className="space-y-1.5 text-sm text-foreground/80 list-disc pl-4">
             {data.insight_bullets.map((b) => (
               <li key={b}>{b}</li>
             ))}
@@ -213,7 +213,7 @@ export default function HeatmapDrilldown() {
           eyebrow="Contributors"
           title="Parties in scope"
           right={
-            <span className="mono text-[10px] uppercase text-slate-500">
+            <span className="mono text-[10px] uppercase text-muted-foreground">
               Showing {Math.min(data.drivers?.items?.length || 0, 100)} of {data.drivers?.total_matching ?? 0}
             </span>
           }
@@ -240,7 +240,7 @@ export default function HeatmapDrilldown() {
               <Link
                 key={l.path}
                 to={l.path}
-                className="mono text-[11px] uppercase border border-slate-300 px-3 py-2 hover:border-blue-700 hover:text-blue-700"
+                className="mono text-[11px] uppercase border border-border px-3 py-2 hover:border-primary hover:text-primary"
               >
                 {l.label} →
               </Link>

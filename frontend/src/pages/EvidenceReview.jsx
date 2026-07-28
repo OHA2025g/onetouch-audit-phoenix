@@ -15,10 +15,10 @@ export default function EvidenceReview() {
       <Card className="p-5">
         <DataTable testidPrefix="ev-rev" rows={items} searchKeys={["id","party"]}
           columns={[
-            { key: "id", label: "Task", render: r => <Link to={`/tasks/${r.id}`} className="mono text-[11px] text-blue-700 hover:underline">{r.id}</Link> },
+            { key: "id", label: "Task", render: r => <Link to={`/tasks/${r.id}`} className="mono text-[11px] text-primary hover:underline">{r.id}</Link> },
             { key: "party", label: "Party" },
             { key: "evidence_uploaded", label: "Uploads", render: r => r.evidence_uploaded.length, align: "right" },
-            { key: "evidence_sufficiency_score", label: "AI Score", align: "right", render: r => <span className={r.evidence_sufficiency_score >= 70 ? "text-emerald-700" : "text-amber-700"}>{r.evidence_sufficiency_score}/100</span>, sortable: true },
+            { key: "evidence_sufficiency_score", label: "AI Score", align: "right", render: r => <span className={r.evidence_sufficiency_score >= 70 ? "text-good" : "text-warn"}>{r.evidence_sufficiency_score}/100</span>, sortable: true },
             { key: "department", label: "Dept", render: r => <span className="mono text-[10px] uppercase">{r.department}</span> },
           ]}
         />

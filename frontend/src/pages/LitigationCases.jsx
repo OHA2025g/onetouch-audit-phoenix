@@ -95,17 +95,17 @@ export default function LitigationCases() {
         title="Litigation cases"
         right={
           <div className="flex gap-2">
-            <Link to="/litigation" className="mono text-[11px] uppercase border border-slate-300 px-3 py-2">
+            <Link to="/litigation" className="mono text-[11px] uppercase border border-border px-3 py-2">
               Keyword view
             </Link>
-            <Link to="/agents?agent=litigation_mgmt&section=remediation" className="mono text-[11px] uppercase border border-slate-300 px-3 py-2">
+            <Link to="/agents?agent=litigation_mgmt&section=remediation" className="mono text-[11px] uppercase border border-border px-3 py-2">
               Agent
             </Link>
             <button
               type="button"
               disabled={busy}
               onClick={promote}
-              className="mono text-[11px] uppercase bg-slate-900 text-white px-3 py-2 inline-flex items-center gap-1"
+              className="mono text-[11px] uppercase bg-primary text-primary-foreground px-3 py-2 inline-flex items-center gap-1"
             >
               <Sparkles size={12} /> {busy ? "Promoting…" : "Promote from keywords"}
             </button>
@@ -113,7 +113,7 @@ export default function LitigationCases() {
         }
       />
 
-      <p className="text-sm text-slate-600 max-w-3xl">
+      <p className="text-sm text-muted-foreground max-w-3xl">
         Chronology + document metadata with hearing alerts (≤7 days). Legal notices and filings stay HITL - no autonomous send.
       </p>
 
@@ -138,12 +138,12 @@ export default function LitigationCases() {
             key={s || "all"}
             type="button"
             onClick={() => setStatus(s)}
-            className={`mono text-[10px] uppercase px-3 py-1.5 border ${status === s ? "border-blue-700 bg-blue-50" : "border-slate-200"}`}
+            className={`mono text-[10px] uppercase px-3 py-1.5 border ${status === s ? "border-primary bg-primary/5" : "border-border"}`}
           >
             {s || "all"} {s ? `(${counts[s] ?? 0})` : ""}
           </button>
         ))}
-        <button type="button" onClick={load} className="mono text-[10px] uppercase border border-slate-200 px-2 py-1.5 inline-flex items-center gap-1">
+        <button type="button" onClick={load} className="mono text-[10px] uppercase border border-border px-2 py-1.5 inline-flex items-center gap-1">
           <RefreshCw size={11} /> Refresh
         </button>
       </div>
@@ -161,7 +161,7 @@ export default function LitigationCases() {
             </thead>
             <tbody>
               {items.map((c) => (
-                <tr key={c.id} className={detail?.id === c.id ? "bg-blue-50" : "cursor-pointer"} onClick={() => openDetail(c.id)}>
+                <tr key={c.id} className={detail?.id === c.id ? "bg-primary/5" : "cursor-pointer"} onClick={() => openDetail(c.id)}>
                   <td className="mono text-xs">{c.id}</td>
                   <td className="font-medium">{c.party}</td>
                   <td className="text-xs">{c.next_hearing || "-"}</td>
@@ -170,7 +170,7 @@ export default function LitigationCases() {
               ))}
               {!items.length && (
                 <tr>
-                  <td colSpan={4} className="text-sm text-slate-500 p-4">No structured cases - promote from keyword legal list.</td>
+                  <td colSpan={4} className="text-sm text-muted-foreground p-4">No structured cases - promote from keyword legal list.</td>
                 </tr>
               )}
             </tbody>
@@ -179,16 +179,16 @@ export default function LitigationCases() {
 
         <Card className="p-4 space-y-3">
           {!detail ? (
-            <p className="text-sm text-slate-500">Select a case for chronology and documents.</p>
+            <p className="text-sm text-muted-foreground">Select a case for chronology and documents.</p>
           ) : (
             <>
               <div>
                 <div className="font-medium">{detail.party}</div>
-                <div className="mono text-[10px] uppercase text-slate-500">
+                <div className="mono text-[10px] uppercase text-muted-foreground">
                   {detail.id} · {detail.case_no} · {detail.court}
                 </div>
                 {detail.exposure_snapshot && (
-                  <div className="text-xs text-slate-600 mt-1">
+                  <div className="text-xs text-muted-foreground mt-1">
                     Snap NAP {fmtINR(detail.exposure_snapshot.net_after_provision)}
                   </div>
                 )}
@@ -199,7 +199,7 @@ export default function LitigationCases() {
                 </button>
               )}
               <div>
-                <div className="mono text-[10px] uppercase text-slate-500 mb-1">Chronology</div>
+                <div className="mono text-[10px] uppercase text-muted-foreground mb-1">Chronology</div>
                 <ul className="text-xs space-y-1 max-h-32 overflow-auto mb-2">
                   {(detail.chronology || []).map((ev, i) => (
                     <li key={`${ev.at}-${i}`}>
@@ -220,12 +220,12 @@ export default function LitigationCases() {
                 </div>
               </div>
               <div>
-                <div className="mono text-[10px] uppercase text-slate-500 mb-1">Documents</div>
+                <div className="mono text-[10px] uppercase text-muted-foreground mb-1">Documents</div>
                 <ul className="text-xs space-y-1 mb-2">
                   {(detail.documents || []).map((d) => (
                     <li key={d.id}>{d.name} · {d.doc_type}</li>
                   ))}
-                  {!detail.documents?.length && <li className="text-slate-400">None yet</li>}
+                  {!detail.documents?.length && <li className="text-muted-foreground">None yet</li>}
                 </ul>
                 <div className="flex gap-2">
                   <input

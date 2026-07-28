@@ -32,19 +32,19 @@ export default function DelegateBoard() {
       <div className="space-y-4">
         {Object.entries(byDelegate).slice(0, 6).map(([del, lanes]) => (
           <Card key={del}>
-            <div className="px-5 py-3 border-b border-slate-200 flex items-center justify-between">
+            <div className="px-5 py-3 border-b border-border flex items-center justify-between">
               <div>
                 <div className="eyebrow mb-0.5">Delegate</div>
-                <div className="font-medium">{userMap[del]?.name || del} <span className="mono text-[10px] uppercase text-slate-500 ml-2">{userMap[del]?.role || "-"}</span></div>
+                <div className="font-medium">{userMap[del]?.name || del} <span className="mono text-[10px] uppercase text-muted-foreground ml-2">{userMap[del]?.role || "-"}</span></div>
               </div>
-              <div className="mono text-[10px] uppercase text-slate-500">{Object.values(lanes).flat().length} tasks</div>
+              <div className="mono text-[10px] uppercase text-muted-foreground">{Object.values(lanes).flat().length} tasks</div>
             </div>
             <div className="grid grid-cols-3 divide-x">
               {COLUMNS.map(c => (
                 <div key={c} className="p-3 min-h-[100px]">
                   <div className="eyebrow mb-2 flex items-center justify-between"><span>{c}</span><span>{lanes[c]?.length || 0}</span></div>
                   <div className="space-y-1.5">{(lanes[c] || []).slice(0, 4).map(t => (
-                    <Link key={t.id} to={`/tasks/${t.id}`} className="block border border-slate-200 px-2 py-1.5 hover:border-blue-700">
+                    <Link key={t.id} to={`/tasks/${t.id}`} className="block border border-border px-2 py-1.5 hover:border-primary">
                       <div className="text-xs truncate font-medium">{t.party}</div>
                       <div className="flex items-center gap-1 mt-1"><SeverityBadge sev={t.severity}/><SLAIndicator pct={t.sla_consumed_pct} escalation={t.escalation_level}/></div>
                     </Link>

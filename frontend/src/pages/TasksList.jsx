@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useMemo } from "react";
 import { api } from "@/lib/api";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { SectionHeader, Card, SeverityBadge, StatusPill, SLAIndicator } from "@/components/Atoms";
+import { Card, SeverityBadge, StatusPill, SLAIndicator, PageHeader } from "@/components/Atoms";
 import { Loading, LoadError } from "@/components/Loading";
 import { DataTable } from "@/components/DataTable";
 import { useAuth } from "@/lib/auth";
@@ -53,17 +53,14 @@ export default function TasksList({ scope }) {
 
   return (
     <div data-testid={`tasks-list-${scope}`} className="space-y-6 fade-up">
-      <SectionHeader
+      <PageHeader
         eyebrow="Action Command Center"
         title={SCOPE_LABEL[scope] || "Tasks"}
-        right={
-          <span className="mono text-[11px] uppercase text-slate-500">
-            {filtered.length} tasks{filterHint ? ` · ${filterHint}` : ""}
-          </span>
-        }
+        subtitle={`${filtered.length} tasks${filterHint ? ` · ${filterHint}` : ""} · click a row to open`}
       />
       <Card className="p-5">
         <DataTable testidPrefix={`tasks-${scope}`} rows={filtered} searchKeys={["id","title","party"]}
+          emptyMessage="No tasks in this view. Open Workflow Automation to run controls or check All Tasks."
           filters={[
             { key: "priority", label: "Priority", options: ["P1","P2","P3"].map(p => ({ value: p, label: p })) },
             { key: "status", label: "Status", options: ["Open","In Review","Closed"].map(s => ({ value: s, label: s })) },
@@ -71,11 +68,13 @@ export default function TasksList({ scope }) {
           ]}
           onRowClick={r => nav(`/tasks/${r.id}`)}
           columns={[
-            { key: "id", label: "ID", render: r => <span className="mono text-[11px] font-medium">{r.id}</span> },
-            { key: "title", label: "Title", render: r => <span className="text-xs">{r.title}</span> },
-            { key: "party", label: "Party", render: r => <span className="text-xs font-medium">{r.party}</span> },
-            { key: "department", label: "Dept", render: r => <span className="mono text-[10px] uppercase">{r.department}</span> },
-            { key: "priority", label: "Pri", render: r => <span className="mono text-[10px] uppercase">{r.priority}</span> },
+            { key: "id", label: "ID", render: r => <span className="mono text-[11px] font-medium text-primary">{r.id}</span> },
+            { key: "title", label: "Title", render: r => <span className="text-xs text-left block text-ink">{r.title}</span>, headerAlign: "left", align: "left" },
+            { key: "party", label: "Party", render: r => <span className="text-xs font-medium text-ink">{r.party}</span> },
+            { key: "department", label: "Dept", render: r => <span className="mono text-[10px] uppercase text-muted-foreground">{r.department}</span> },
+            { key: "priority", label: "Pri", render: r => (
+              <span className={`mono text-[10px] uppercase font-medium ${r.priority === "P1" ? "text-crit" : r.priority === "P2" ? "text-warn" : "text-muted-foreground"}`}>{r.priority}</span>
+            ) },
             { key: "severity", label: "Sev", render: r => <SeverityBadge sev={r.severity}/> },
             { key: "status", label: "Status", render: r => <StatusPill status={r.status}/> },
             { key: "sla_consumed_pct", label: "SLA", render: r => <SLAIndicator pct={r.sla_consumed_pct} escalation={r.escalation_level}/>, sortable: true },

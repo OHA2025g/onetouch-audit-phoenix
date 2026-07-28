@@ -33,7 +33,7 @@ export default function AuditPack() {
                 toast.error("PDF export failed");
               }
             }}
-            className="mono text-[11px] uppercase border border-slate-300 px-3 py-2 hover:border-blue-700 flex items-center gap-1"
+            className="mono text-[11px] uppercase border border-border px-3 py-2 hover:border-primary flex items-center gap-1"
             data-testid="audit-pack-export"
           >
             <Download size={11} /> PDF

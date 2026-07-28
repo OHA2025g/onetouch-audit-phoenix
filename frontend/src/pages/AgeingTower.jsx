@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { api, fmtINR } from "@/lib/api";
 import { entityName } from "@/lib/entities";
-import { SectionHeader, Card, CardHeader, KpiTile } from "@/components/Atoms";
+import { Card, CardHeader, KpiTile, PageHeader } from "@/components/Atoms";
 import { Loading, LoadError } from "@/components/Loading";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from "recharts";
 
@@ -24,7 +24,11 @@ export default function AgeingTower() {
 
   return (
     <div data-testid="ageing-tower" className="space-y-6 fade-up">
-      <SectionHeader eyebrow="Receivables Assurance" title="Ageing Control Tower"/>
+      <PageHeader
+        eyebrow="Receivables Assurance"
+        title="Ageing Control Tower"
+        subtitle="Bucket concentration across the portfolio - scan >360d and entity residual exposure first"
+      />
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <KpiTile testid="age-total" tone="ink" label="Total Ageing" value={fmtINR(k.total_debtor_ageing)}/>
         <KpiTile testid="age-90" tone="warn" label=">90 days" value={fmtINR(k.exposure_90)}/>
@@ -37,11 +41,11 @@ export default function AgeingTower() {
         <div className="p-4">
           <ResponsiveContainer width="100%" height={320}>
             <BarChart data={s.buckets}>
-              <CartesianGrid strokeDasharray="2 2" stroke="#eee"/>
-              <XAxis dataKey="bucket" tick={{ fontSize: 11, fontFamily: "JetBrains Mono", fill: "#64748b" }}/>
-              <YAxis tickFormatter={v => `${(v/1e7).toFixed(0)}Cr`} tick={{ fontSize: 10 }}/>
-              <Tooltip formatter={v => fmtINR(v)} contentStyle={{ fontSize: 11 }}/>
-              <Bar dataKey="amount">{s.buckets.map((d, i) => <Cell key={i} fill={i < 3 ? "#10b981" : i < 4 ? "#f59e0b" : "#dc2626"}/>)}</Bar>
+              <CartesianGrid strokeDasharray="2 2" stroke="hsl(35 12% 88%)"/>
+              <XAxis dataKey="bucket" tick={{ fontSize: 11, fontFamily: "JetBrains Mono", fill: "hsl(220 12% 42%)" }}/>
+              <YAxis tickFormatter={v => `${(v/1e7).toFixed(0)}Cr`} tick={{ fontSize: 10, fill: "hsl(220 12% 42%)" }}/>
+              <Tooltip formatter={v => fmtINR(v)} contentStyle={{ fontSize: 11, borderColor: "hsl(35 12% 86%)", background: "hsl(40 30% 99%)" }}/>
+              <Bar dataKey="amount">{s.buckets.map((d, i) => <Cell key={i} fill={i < 3 ? "hsl(158 55% 36%)" : i < 4 ? "hsl(36 92% 46%)" : "hsl(0 72% 48%)"}/>)}</Bar>
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -55,11 +59,11 @@ export default function AgeingTower() {
             <tbody>{c.entity_exposure.map(e => (
               <tr key={e.entity}>
                 <td className="font-medium text-left">{entityName(e)}</td>
-                <td className="mono text-[11px] text-slate-500 uppercase">-</td>
+                <td className="mono text-[11px] text-muted-foreground uppercase">-</td>
                 <td>{e.parties}</td>
                 <td className="tabular-nums">{fmtINR(e.total)}</td>
-                <td className="tabular-nums text-amber-700">{fmtINR(e.exp_90)}</td>
-                <td className="tabular-nums text-red-600">{fmtINR(e.exp_360)}</td>
+                <td className="tabular-nums text-warn">{fmtINR(e.exp_90)}</td>
+                <td className="tabular-nums text-crit">{fmtINR(e.exp_360)}</td>
                 <td className="tabular-nums font-medium">{fmtINR(e.net_after)}</td>
               </tr>
             ))}</tbody>

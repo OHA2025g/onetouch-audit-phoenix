@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "@/lib/api";
-import { Card, SectionHeader } from "@/components/Atoms";
+import { Card, SectionHeader, EmptyState } from "@/components/Atoms";
 import { Play } from "lucide-react";
 import { toast } from "sonner";
 
@@ -60,14 +60,14 @@ export default function CollectionQueues() {
         title="Collection priority queues"
         right={
           <div className="flex gap-2">
-            <button type="button" disabled={busy} onClick={build} className="mono text-[11px] uppercase border border-slate-300 px-3 py-2">
+            <button type="button" disabled={busy} onClick={build} data-testid="cq-build" className="mono text-[11px] uppercase border border-border px-3 py-2">
               Build API
             </button>
             <button
               type="button"
               disabled={busy}
               onClick={buildViaAgent}
-              className="mono text-[11px] uppercase bg-slate-900 text-white px-3 py-2 inline-flex items-center gap-1"
+              className="mono text-[11px] uppercase bg-primary text-primary-foreground px-3 py-2 inline-flex items-center gap-1"
             >
               <Play size={11} /> {busy ? "…" : "Via prioritisation agent"}
             </button>
@@ -81,28 +81,34 @@ export default function CollectionQueues() {
             key={h}
             type="button"
             onClick={() => setHorizon(h)}
-            className={`mono text-[10px] uppercase px-2 py-1 border ${horizon === h ? "border-slate-900 bg-slate-50" : "border-slate-200"}`}
+            className={`mono text-[10px] uppercase px-2 py-1 border ${horizon === h ? "border-primary bg-secondary/60" : "border-border"}`}
           >
             {h}
           </button>
         ))}
-        <Link to="/workflow#remediation" className="mono text-[10px] uppercase text-blue-700 px-2 py-1">
+        <Link to="/workflow#remediation" className="mono text-[10px] uppercase text-primary px-2 py-1">
           Workflow Remediation →
         </Link>
       </div>
 
       <Card className="p-4">
         {!queue ? (
-          <div className="text-sm text-slate-500 py-6">No queue yet - build one to rank open tasks by recovery priority.</div>
+          <EmptyState
+            title="No queue yet"
+            hint="Build a prioritised recovery queue, or run the prioritisation agent from Workflow."
+            actionLabel="Build queue"
+            action={build}
+            className="py-4"
+          />
         ) : (
           <>
             <div className="text-sm mb-3">
               <span className="font-medium">{queue.id}</span>
-              <span className="text-slate-500 text-xs ml-2">{queue.as_of}</span>
-              <span className="mono text-[10px] uppercase text-slate-400 ml-2">{queue.count} items</span>
+              <span className="text-muted-foreground text-xs ml-2">{queue.as_of}</span>
+              <span className="mono text-[10px] uppercase text-muted-foreground ml-2">{queue.count} items</span>
             </div>
             <table className="w-full text-sm">
-              <thead className="mono text-[10px] uppercase text-slate-500 border-b">
+              <thead className="mono text-[10px] uppercase text-muted-foreground border-b">
                 <tr>
                   <th className="text-left py-2">Rank</th>
                   <th className="text-left py-2">Score</th>
@@ -112,25 +118,25 @@ export default function CollectionQueues() {
                   <th className="text-left py-2">Task</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-border">
                 {(queue.items || []).map((it) => (
                   <tr key={`${it.rank}-${it.task_id}`}>
                     <td className="py-2 mono text-[11px]">#{it.rank}</td>
                     <td className="py-2 font-medium">{it.score}</td>
                     <td className="py-2">
                       {it.party_id ? (
-                        <Link to={`/parties/${it.party_id}`} className="text-blue-700 hover:underline">
+                        <Link to={`/parties/${it.party_id}`} className="text-primary hover:underline">
                           {it.party}
                         </Link>
                       ) : (
                         it.party
                       )}
-                      <div className="mono text-[9px] text-slate-400">{it.risk_band} · {it.department}</div>
+                      <div className="mono text-[9px] text-muted-foreground">{it.risk_band} · {it.department}</div>
                     </td>
                     <td className="py-2">{it.sla_consumed_pct}%</td>
                     <td className="py-2">{fmt(it.net_after_provision)}</td>
                     <td className="py-2">
-                      <Link to={it.href || `/tasks/${it.task_id}`} className="mono text-[11px] text-blue-700">
+                      <Link to={it.href || `/tasks/${it.task_id}`} className="mono text-[11px] text-primary">
                         {it.task_id}
                       </Link>
                     </td>

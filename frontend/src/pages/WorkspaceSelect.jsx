@@ -23,11 +23,11 @@ const WORKSPACES = [
     cta: "Open Workflow Automation →",
     path: "/workflow",
     accent: {
-      border: "border-t-blue-600",
-      blob: "bg-blue-100/70",
-      iconRing: "border-blue-200 bg-blue-50",
-      icon: "text-blue-700",
-      button: "bg-blue-50 text-blue-700 hover:bg-blue-100",
+      border: "border-t-primary",
+      blob: "bg-primary/10",
+      iconRing: "border-primary/20 bg-primary/5",
+      icon: "text-primary",
+      button: "bg-primary text-primary-foreground hover:brightness-110",
     },
     Icon: GitBranch,
   },
@@ -40,11 +40,11 @@ const WORKSPACES = [
     cta: "Open CFO Command Center →",
     path: "/cfo",
     accent: {
-      border: "border-t-emerald-600",
-      blob: "bg-emerald-100/70",
-      iconRing: "border-emerald-200 bg-emerald-50",
-      icon: "text-emerald-700",
-      button: "bg-emerald-50 text-emerald-700 hover:bg-emerald-100",
+      border: "border-t-accent",
+      blob: "bg-accent/10",
+      iconRing: "border-accent/25 bg-accent/5",
+      icon: "text-accent",
+      button: "bg-accent text-accent-foreground hover:brightness-110",
     },
     Icon: ReportingIcon,
   },
@@ -66,20 +66,21 @@ export default function WorkspaceSelect() {
   };
 
   return (
-    <div className="min-h-screen bg-grid flex flex-col" data-testid="workspace-select">
+    <div className="min-h-screen bg-app flex flex-col" data-testid="workspace-select">
       <div className="flex-1 flex flex-col justify-center px-6 py-12 md:px-12 lg:px-16">
         <div className="max-w-5xl mx-auto w-full fade-up">
-          <div className="inline-flex items-center gap-2 border border-slate-200 bg-white/80 px-2.5 py-1 mb-6">
-            <span className="inline-block w-1.5 h-1.5 bg-emerald-500 rounded-full pulse-dot" />
-            <span className="mono text-[10px] uppercase tracking-[0.18em] text-slate-500">
+          <div className="font-serif-display text-xl text-ink mb-6">OneTouch</div>
+          <div className="inline-flex items-center gap-2 border border-border bg-card/90 px-2.5 py-1 mb-6">
+            <span className="inline-block w-1.5 h-1.5 bg-accent rounded-full pulse-dot" />
+            <span className="mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
               Post-login workspace
             </span>
           </div>
 
-          <h1 className="text-4xl md:text-[44px] font-semibold tracking-tight text-slate-900 leading-tight">
-            Welcome back, {firstName(user)}!
+          <h1 className="font-serif-display text-4xl md:text-[48px] tracking-tight text-ink leading-tight">
+            Welcome back, {firstName(user)}
           </h1>
-          <p className="mt-3 text-slate-600 text-[15px] leading-relaxed max-w-2xl">
+          <p className="mt-3 text-muted-foreground text-[15px] leading-relaxed max-w-2xl">
             Choose the workspace you want to open. Start with agentic audit execution or move
             directly into AI-generated reporting and board-ready narratives.
           </p>
@@ -93,10 +94,10 @@ export default function WorkspaceSelect() {
       </div>
 
       <div className="px-6 md:px-12 lg:px-16 pb-6 flex items-center justify-between gap-4">
-        <span className="mono text-[10px] uppercase tracking-[0.14em] text-slate-400">
+        <span className="mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
           OneTouch Audit AI · Workspace selector
         </span>
-        <span className="mono text-[10px] uppercase tracking-[0.14em] text-slate-400 hidden sm:inline">
+        <span className="mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground hidden sm:inline">
           No left navigation on this screen
         </span>
       </div>
@@ -112,19 +113,19 @@ function WorkspaceCard({ workspace, onOpen }) {
       type="button"
       data-testid={`workspace-card-${workspace.id}`}
       onClick={onOpen}
-      className={`group relative text-left bg-white border border-slate-200 border-t-[3px] ${accent.border} p-7 overflow-hidden transition-shadow hover:shadow-md focus-visible:outline-none`}
+      className={`group relative text-left bg-card border border-border border-t-[3px] ${accent.border} p-7 overflow-hidden card-lift focus-visible:outline-none`}
     >
       <div
         className={`pointer-events-none absolute -top-8 -right-8 w-36 h-36 rounded-full ${accent.blob}`}
         aria-hidden
       />
 
-      <div className={`relative w-14 h-14 rounded-full border ${accent.iconRing} flex items-center justify-center mb-6`}>
+      <div className={`relative w-14 h-14 border ${accent.iconRing} flex items-center justify-center mb-6`}>
         <Icon className={`w-6 h-6 ${accent.icon}`} strokeWidth={1.75} />
       </div>
 
-      <h2 className="relative text-xl font-semibold tracking-tight text-slate-900">{title}</h2>
-      <p className="relative mt-3 text-sm text-slate-600 leading-relaxed min-h-[4.5rem]">
+      <h2 className="relative text-xl font-semibold tracking-tight text-ink">{title}</h2>
+      <p className="relative mt-3 text-sm text-muted-foreground leading-relaxed min-h-[4.5rem]">
         {description}
       </p>
 
@@ -132,7 +133,7 @@ function WorkspaceCard({ workspace, onOpen }) {
         {tags.map((tag) => (
           <span
             key={tag}
-            className="mono text-[10px] uppercase tracking-wider text-slate-500 border border-slate-200 px-2 py-1"
+            className="mono text-[10px] uppercase tracking-wider text-muted-foreground border border-border px-2 py-1"
           >
             {tag}
           </span>
@@ -140,7 +141,7 @@ function WorkspaceCard({ workspace, onOpen }) {
       </div>
 
       <div
-        className={`relative mt-8 w-full py-3 px-4 mono text-[12px] tracking-wide ${accent.button} transition-colors`}
+        className={`relative mt-8 w-full py-3 px-4 mono text-[12px] tracking-wide transition-all ${accent.button}`}
       >
         {cta}
       </div>
