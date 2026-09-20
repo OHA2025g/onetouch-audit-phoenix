@@ -35,18 +35,74 @@ ENTITY_NAME_TO_CODE = {
 ENTITY_CODE_TO_NAME = {v: k for k, v in ENTITY_NAME_TO_CODE.items()}
 ENTITY_CODES = set(ENTITY_NAME_TO_CODE.values())
 
+# Ageing bucket aliases shared by Main / Partywise / PPT headers
+AGEING_FIELD_ALIASES: Dict[str, List[str]] = {
+    "b_0_30": [
+        "ageing in days (0 to 30)",
+        "0 to 30",
+        "0-30",
+        "0_30",
+        "b_0_30",
+    ],
+    "b_31_60": [
+        "ageing in days (31 - 60)",
+        "ageing in days (31-60)",
+        "ageing in days (31 to 60)",
+        "31 - 60",
+        "31 to 60",
+        "31-60",
+        "31_60",
+        "b_31_60",
+    ],
+    "b_61_90": [
+        "ageing in days (61 - 90)",
+        "ageing in days (61-90)",
+        "ageing in days (61 to 90)",
+        "61 - 90",
+        "61 to 90",
+        "61-90",
+        "61_90",
+        "b_61_90",
+    ],
+    "b_91_180": [
+        "ageing in days (91 to 180)",
+        "ageing in days (91-180)",
+        "91 to 180",
+        "91-180",
+        "91_180",
+        "b_91_180",
+    ],
+    "b_181_360": [
+        "ageing in days (181 to 360)",
+        "ageing in days (181-360)",
+        "181 to 360",
+        "181-360",
+        "181_360",
+        "b_181_360",
+    ],
+    "b_361_730": [
+        "ageing in days (361 to 730)",
+        "ageing in days (361-730)",
+        "361 to 730",
+        "361-730",
+        "361_730",
+        "b_361_730",
+    ],
+    "b_above_730": [
+        "ageing in days (above 730)",
+        "above 730",
+        "above730",
+        ">730",
+        "b_above_730",
+    ],
+}
+
 # Target DB field -> list of acceptable Excel header aliases (lowercased)
 PARTY_FIELD_ALIASES: Dict[str, List[str]] = {
     "entity": ["entity name", "entity", "unit", "mall", "entity code"],
     "party": ["brand / retailer name / tenant name", "brand/ retailer name/ tenant name", "party", "tenant", "brand"],
     "tcode": ["tcode", "t code", "t-code", "customer code"],
-    "b_0_30": ["0 to 30", "0-30", "0_30", "b_0_30"],
-    "b_31_60": ["31 to 60", "31-60", "31_60", "b_31_60"],
-    "b_61_90": ["61 to 90", "61-90", "61_90", "b_61_90"],
-    "b_91_180": ["91 to 180", "91-180", "91_180", "b_91_180"],
-    "b_181_360": ["181 to 360", "181-360", "181_360", "b_181_360"],
-    "b_361_730": ["361 to 730", "361-730", "361_730", "b_361_730"],
-    "b_above_730": ["above 730", "above730", "b_above_730", ">730"],
+    **AGEING_FIELD_ALIASES,
     "total": ["total", "gross total", "total outstanding"],
     "prepayment": ["prepayments", "prepayment", "prepay"],
     "security_deposit": ["sd", "security deposit", "security_deposit"],
@@ -60,16 +116,29 @@ PARTY_FIELD_ALIASES: Dict[str, List[str]] = {
 
 MAIN_FIELD_ALIASES: Dict[str, List[str]] = {
     "entity_name": ["unit", "entity name", "entity", "mall"],
-    "b_0_30": ["0 to 30", "0-30"],
-    "b_31_60": ["31-60", "31 to 60"],
-    "b_61_90": ["61-90", "61 to 90"],
-    "b_91_180": ["91 to 180", "91-180"],
-    "b_181_360": ["181 to 360", "181-360"],
-    "b_361_730": ["361 to 730", "361-730"],
-    "b_above_730": ["above 730", "above 730"],
+    **AGEING_FIELD_ALIASES,
     "total": ["total"],
     "prepayment": ["prepay", "prepayment", "prepayments"],
     "gross": ["gross", "gross total"],
+}
+
+# Canonical Main.xlsx ageing sub-headers -> display label used in mapping UI / aliases
+MAIN_AGEING_DISPLAY: Dict[str, str] = {
+    "0 to 30": "Ageing in days (0 to 30)",
+    "0-30": "Ageing in days (0 to 30)",
+    "31-60": "Ageing in days (31 - 60)",
+    "31 - 60": "Ageing in days (31 - 60)",
+    "31 to 60": "Ageing in days (31 - 60)",
+    "61-90": "Ageing in days (61 - 90)",
+    "61 - 90": "Ageing in days (61 - 90)",
+    "61 to 90": "Ageing in days (61 - 90)",
+    "91 to 180": "Ageing in days (91 to 180)",
+    "91-180": "Ageing in days (91 to 180)",
+    "181 to 360": "Ageing in days (181 to 360)",
+    "181-360": "Ageing in days (181 to 360)",
+    "361 to 730": "Ageing in days (361 to 730)",
+    "361-730": "Ageing in days (361 to 730)",
+    "above 730": "Ageing in days (Above 730)",
 }
 
 REQUIRED_PARTY_FIELDS = ["entity", "party", "tcode", "total", "net_os", "net_after_provision"]
@@ -266,50 +335,82 @@ def parse_party_sheet(df_raw: pd.DataFrame, source: str) -> Dict[str, Any]:
     }
 
 
+def _build_main_headers(parent_row: List[Any], child_row: List[Any]) -> List[str]:
+    """Combine Main.xlsx dual header rows into mapping-friendly column names.
+
+    Row layout (typical):
+      parent: Unit | Ageing in days | … | Prepay | Gross
+      child:  (blank) | 0 to 30 | 31-60 | … | Above 730 | Total | (blank) | (blank)
+    Ageing children become e.g. "Ageing in days (0 to 30)".
+    """
+    width = max(len(parent_row), len(child_row))
+    headers: List[str] = []
+    last_parent = ""
+    for i in range(width):
+        parent = _safe_str(parent_row[i] if i < len(parent_row) else None)
+        child = _safe_str(child_row[i] if i < len(child_row) else None)
+        if parent:
+            last_parent = parent
+
+        parent_norm = _norm_header(last_parent)
+        child_norm = _norm_header(child)
+
+        if child_norm in ("total", "prepay", "prepayment", "prepayments", "gross"):
+            headers.append(child if child else parent)
+            continue
+        if parent_norm in ("unit", "prepay", "prepayment", "prepayments", "gross") and not child:
+            headers.append(parent)
+            continue
+        if parent_norm == "ageing in days" or (child_norm and parent_norm.startswith("ageing")):
+            display = MAIN_AGEING_DISPLAY.get(child_norm)
+            if display:
+                headers.append(display)
+            elif child:
+                headers.append(f"Ageing in days ({child})")
+            else:
+                headers.append(parent or f"col_{i}")
+            continue
+        if child:
+            headers.append(child)
+        elif parent:
+            headers.append(parent)
+        else:
+            headers.append(f"col_{i}")
+    return headers
+
+
 def parse_main_sheet(df_raw: pd.DataFrame) -> Dict[str, Any]:
-    # Header buckets on row 6, entity names from row 7
-    header = df_raw.iloc[6].tolist()
+    # Dual header: group labels on row 5, ageing buckets on row 6; data from row 7
+    parent_row = df_raw.iloc[5].tolist()
+    child_row = df_raw.iloc[6].tolist()
+    headers = _build_main_headers(parent_row, child_row)
     df = df_raw.iloc[7:].copy()
-    df.columns = header
+    df.columns = headers
     df = df.dropna(how="all")
-    rename_map = {}
-    cols = list(df.columns)
-    if cols:
-        rename_map[cols[0]] = "entity_name"
-    for i, c in enumerate(cols[1:], 1):
-        rename_map[c] = f"col_{i}"
-    df = df.rename(columns=rename_map)
-    # Standardize known positions
-    std_cols = ["entity_name", "b_0_30", "b_31_60", "b_61_90", "b_91_180", "b_181_360", "b_361_730", "b_above_730", "total", "prepayment", "gross"]
-    if len(df.columns) >= len(std_cols):
-        df.columns = std_cols[: len(df.columns)]
 
     mapping_info = build_column_mapping(list(df.columns), MAIN_FIELD_ALIASES)
     records = []
     for idx, row in df.iterrows():
-        name = _safe_str(row.get("entity_name"))
+        entity_col = mapping_info["mapping"].get("entity_name")
+        name = _safe_str(row.get(entity_col) if entity_col else None)
         if not name or name.lower().startswith("total"):
             continue
-        rec = {
+        rec: Dict[str, Any] = {
             "_row": int(idx) + 1,
             "entity_name": name,
             "entity_code": normalize_entity(name),
-            "b_0_30": _safe_float(row.get("b_0_30")),
-            "b_31_60": _safe_float(row.get("b_31_60")),
-            "b_61_90": _safe_float(row.get("b_61_90")),
-            "b_91_180": _safe_float(row.get("b_91_180")),
-            "b_181_360": _safe_float(row.get("b_181_360")),
-            "b_361_730": _safe_float(row.get("b_361_730")),
-            "b_above_730": _safe_float(row.get("b_above_730")),
-            "total": _safe_float(row.get("total")),
-            "prepayment": _safe_float(row.get("prepayment")),
-            "gross": _safe_float(row.get("gross")),
         }
+        for field in (
+            "b_0_30", "b_31_60", "b_61_90", "b_91_180", "b_181_360", "b_361_730", "b_above_730",
+            "total", "prepayment", "gross",
+        ):
+            col = mapping_info["mapping"].get(field)
+            rec[field] = _safe_float(row.get(col) if col else None)
         records.append(rec)
 
     return {
-        "header_row": 6,
-        "columns": std_cols,
+        "header_row": 5,
+        "columns": [_safe_column_name(c) for c in df.columns if _safe_column_name(c)],
         "mapping": mapping_info,
         "records": records,
         "row_count": len(records),
@@ -388,6 +489,151 @@ def get_mapping_report(session_id: str) -> Dict[str, Any]:
     return _json_safe(report)
 
 
+def _sample_field_values(records: List[Dict[str, Any]], field: str, limit: int = 3) -> List[Any]:
+    values: List[Any] = []
+    for rec in records:
+        if field not in rec:
+            continue
+        val = rec.get(field)
+        if val is None or val == "" or val == 0 or val == 0.0:
+            continue
+        values.append(val)
+        if len(values) >= limit:
+            break
+    if values:
+        return values
+    # Fall back to raw first values (including blanks/zeros) so the UI still shows the flow
+    for rec in records[:limit]:
+        if field in rec:
+            values.append(rec.get(field))
+    return values
+
+
+def build_validation_snapshot(session: Dict[str, Any], sample_limit: int = 5) -> Dict[str, Any]:
+    """Excel → DB column flow + sample rows for the Review step."""
+    files: List[Dict[str, Any]] = []
+    for ft, meta in session.get("files", {}).items():
+        parsed = meta["parsed"]
+        mapping_info = parsed.get("mapping") or {}
+        records = parsed.get("records") or []
+        matched = mapping_info.get("matched") or []
+        column_flows = []
+        for item in matched:
+            db_field = item.get("db_field")
+            excel_col = item.get("excel_column")
+            column_flows.append({
+                "excel_column": excel_col,
+                "db_field": db_field,
+                "status": item.get("status") or ("mapped" if excel_col else "missing"),
+                "sample_values": _sample_field_values(records, db_field) if db_field else [],
+            })
+        preview_fields = [f["db_field"] for f in column_flows if f.get("status") == "mapped"]
+        sample_rows = []
+        for rec in records[:sample_limit]:
+            row = {field: rec.get(field) for field in preview_fields}
+            # Keep useful identity keys even if not in mapped list
+            for key in ("entity_name", "entity_code", "entity", "party", "tcode", "_row"):
+                if key in rec and key not in row:
+                    row[key] = rec.get(key)
+            sample_rows.append(row)
+        mapped_n = sum(1 for f in column_flows if f.get("status") == "mapped")
+        files.append({
+            "file_type": ft,
+            "filename": meta.get("filename"),
+            "row_count": parsed.get("row_count") or len(records),
+            "header_row": parsed.get("header_row"),
+            "columns_detected": parsed.get("columns") or [],
+            "coverage_pct": mapping_info.get("coverage_pct") or 0,
+            "mapped_fields": mapped_n,
+            "total_fields": len(column_flows),
+            "unmapped_excel_columns": mapping_info.get("unmapped_excel_columns") or [],
+            "missing_required": mapping_info.get("missing_required") or [],
+            "column_flows": column_flows,
+            "sample_rows": sample_rows,
+        })
+    return {
+        "files": files,
+        "file_count": len(files),
+        "total_rows": sum(f["row_count"] for f in files),
+    }
+
+
+def _build_summary_detail(
+    session: Dict[str, Any],
+    *,
+    source: Optional[str],
+    avg_cov: float,
+    ready: bool,
+    score: int,
+    quality: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Structured validation narrative for the Review UI."""
+    file_lines = []
+    for ft, meta in session.get("files", {}).items():
+        cov = meta["parsed"]["mapping"].get("coverage_pct") or 0
+        rows = meta["parsed"].get("row_count") or 0
+        file_lines.append({
+            "file_type": ft,
+            "filename": meta.get("filename"),
+            "rows": rows,
+            "coverage_pct": cov,
+            "role": (
+                "party_source" if ft == source
+                else "entity_summary" if ft == "main"
+                else "supporting"
+            ),
+        })
+    checklist = [
+        {
+            "id": "files_uploaded",
+            "label": "Excel file(s) staged in session",
+            "ok": bool(session.get("files")),
+            "detail": f"{len(session.get('files') or {})} file(s)",
+        },
+        {
+            "id": "mapping_coverage",
+            "label": "Column mapping coverage ≥ 90%",
+            "ok": avg_cov >= 90,
+            "detail": f"{avg_cov}% average",
+        },
+        {
+            "id": "party_source",
+            "label": "Party-level source present (Partywise or PPT)",
+            "ok": bool(source),
+            "detail": source.upper() if source else "Missing — commit blocked",
+        },
+        {
+            "id": "dq_gate",
+            "label": "DQ formula identity gate clear",
+            "ok": not quality.get("dq_blocked"),
+            "detail": (
+                "Blocked" if quality.get("dq_blocked")
+                else quality.get("dq_gate_status") or ("n/a (no party source)" if not source else "pass")
+            ),
+        },
+        {
+            "id": "ready_to_commit",
+            "label": "Ready to write to live database",
+            "ok": ready,
+            "detail": "Yes" if ready else "No — staging only",
+        },
+    ]
+    headline = (
+        f"Validation score {score}/100 · {len(session.get('files') or {})} file(s) · "
+        f"avg mapping {avg_cov}% · "
+        + ("ready to commit." if ready else "not ready to commit (staging review).")
+    )
+    return {
+        "headline": headline,
+        "files": file_lines,
+        "checklist": checklist,
+        "notes": [
+            "Mapped Excel columns are transformed into database fields shown in the snapshot below.",
+            "Nothing is written to the live store until Push to database succeeds.",
+        ],
+    }
+
+
 def _aggregate_parties_by_entity(parties: List[Dict[str, Any]]) -> Dict[str, Dict[str, float]]:
     agg: Dict[str, Dict[str, float]] = {}
     for p in parties:
@@ -407,23 +653,98 @@ def validate_session(session_id: str) -> Dict[str, Any]:
     if not session["files"]:
         raise ValueError("No files uploaded")
 
+    mapping_report = get_mapping_report(session_id)
+    snapshot = build_validation_snapshot(session)
     source = "partywise" if "partywise" in session["files"] else "ppt" if "ppt" in session["files"] else None
     if not source:
+        # Allow mapping/review for Main-only (or any non-party upload). Never commit without a party file.
+        file_summaries = {
+            ft: {
+                "filename": meta["filename"],
+                "row_count": meta["parsed"]["row_count"],
+                "mapping_coverage_pct": meta["parsed"]["mapping"].get("coverage_pct"),
+                "mapped_fields": sum(
+                    1 for m in (meta["parsed"]["mapping"].get("matched") or [])
+                    if m.get("status") == "mapped"
+                ),
+                "total_fields": len(meta["parsed"]["mapping"].get("matched") or []),
+                "unmapped_excel_columns": meta["parsed"]["mapping"].get("unmapped_excel_columns") or [],
+            }
+            for ft, meta in session["files"].items()
+        }
+        coverages = [
+            float(meta["parsed"]["mapping"].get("coverage_pct") or 0)
+            for meta in session["files"].values()
+        ]
+        avg_cov = round(sum(coverages) / len(coverages), 1) if coverages else 0.0
+        score = max(0, int(avg_cov * 0.5))
+        quality = {
+            "total_rows": sum(v["row_count"] for v in file_summaries.values()),
+            "mapping_coverage_pct": avg_cov,
+            "party_source_present": False,
+            "dq_blocked": False,
+            "dq_gate_status": None,
+        }
+        issues = [
+            {
+                "severity": "critical",
+                "message": (
+                    "Party-level file missing: upload Partywise.xlsx (preferred) or PPT.xlsx "
+                    "before commit. You can still review column mapping and the Excel→DB snapshot below."
+                ),
+            }
+        ]
+        for ft, meta in session["files"].items():
+            missing = meta["parsed"]["mapping"].get("missing_required") or []
+            for field in missing:
+                issues.append({
+                    "severity": "warn",
+                    "message": f"{ft}: required field not mapped: {field}",
+                })
+            cov = meta["parsed"]["mapping"].get("coverage_pct") or 0
+            issues.append({
+                "severity": "info",
+                "message": (
+                    f"{meta['filename']}: {meta['parsed']['row_count']} rows parsed, "
+                    f"{cov}% columns mapped to database fields."
+                ),
+            })
+        summary_detail = _build_summary_detail(
+            session,
+            source=None,
+            avg_cov=avg_cov,
+            ready=False,
+            score=score,
+            quality=quality,
+        )
         report = {
             "session_id": session_id,
             "status": "fail",
-            "overall_score": 0,
+            "overall_score": score,
             "ready_to_commit": False,
-            "summary": "Upload Partywise.xlsx or PPT.xlsx for party-level data.",
-            "files": {k: {"row_count": v["parsed"]["row_count"]} for k, v in session["files"].items()},
-            "mapping": get_mapping_report(session_id),
-            "quality": {},
+            "summary": summary_detail["headline"],
+            "summary_detail": summary_detail,
+            "source_file": None,
+            "files": file_summaries,
+            "mapping": mapping_report,
+            "mapping_snapshot": snapshot,
+            "quality": quality,
             "reconciliation": {},
-            "issues": [{"severity": "critical", "message": "Missing party-level file (Partywise.xlsx or PPT.xlsx)"}],
+            "issues": issues,
+            "dq_gate": None,
+            "dq_critical_samples": [],
+            "sample_parties": [],
+            "sample_main": [
+                r for r in (
+                    (session["files"].get("main") or {}).get("parsed", {}).get("records") or []
+                )[:5]
+            ],
         }
         session["validation"] = report
         session["status"] = "validated"
-        return report
+        session["parties_normalized"] = []
+        session["party_source"] = None
+        return _json_safe(report)
 
     party_parsed = session["files"][source]["parsed"]
     parties = party_parsed["records"]
@@ -438,6 +759,7 @@ def validate_session(session_id: str) -> Dict[str, Any]:
         "parse_issues": len(party_parsed.get("issues") or []),
         "mapping_coverage_pct": mapping.get("coverage_pct", 0),
         "missing_required_fields": mapping.get("missing_required", []),
+        "party_source_present": True,
     }
 
     if mapping.get("missing_required"):
@@ -539,21 +861,35 @@ def validate_session(session_id: str) -> Dict[str, Any]:
         and not formula_summary.get("blocked")
     )
 
+    quality["dq_blocked"] = bool(formula_summary.get("blocked"))
+    coverages = [
+        float(meta["parsed"]["mapping"].get("coverage_pct") or 0)
+        for meta in session["files"].values()
+    ]
+    avg_cov = round(sum(coverages) / len(coverages), 1) if coverages else float(mapping.get("coverage_pct") or 0)
+    summary_detail = _build_summary_detail(
+        session,
+        source=source,
+        avg_cov=avg_cov,
+        ready=ready,
+        score=score,
+        quality=quality,
+    )
+    issues.append({
+        "severity": "info",
+        "message": (
+            f"{len(parties)} parties from {source.upper()} · mapping coverage "
+            f"{mapping.get('coverage_pct', 0)}% · DQ gate {formula_summary.get('gate_status')}."
+        ),
+    })
+
     report = {
         "session_id": session_id,
         "status": status,
         "overall_score": score,
         "ready_to_commit": ready,
-        "summary": (
-            f"{len(parties)} parties from {source.upper()} ready for ingestion. "
-            f"Mapping coverage {mapping.get('coverage_pct', 0)}%. "
-            f"Quality score {score}/100."
-            + (
-                f" DQ gate BLOCKED ({formula_summary.get('critical')} critical)."
-                if formula_summary.get("blocked")
-                else f" DQ gate {formula_summary.get('gate_status')}."
-            )
-        ),
+        "summary": summary_detail["headline"],
+        "summary_detail": summary_detail,
         "source_file": source,
         "dq_gate": formula_summary,
         "dq_critical_samples": formula_criticals,
@@ -562,14 +898,26 @@ def validate_session(session_id: str) -> Dict[str, Any]:
                 "filename": meta["filename"],
                 "row_count": meta["parsed"]["row_count"],
                 "mapping_coverage_pct": meta["parsed"]["mapping"].get("coverage_pct"),
+                "mapped_fields": sum(
+                    1 for m in (meta["parsed"]["mapping"].get("matched") or [])
+                    if m.get("status") == "mapped"
+                ),
+                "total_fields": len(meta["parsed"]["mapping"].get("matched") or []),
+                "unmapped_excel_columns": meta["parsed"]["mapping"].get("unmapped_excel_columns") or [],
             }
             for ft, meta in session["files"].items()
         },
         "mapping": get_mapping_report(session_id),
+        "mapping_snapshot": snapshot,
         "quality": quality,
         "reconciliation": reconciliation,
         "issues": issues[:50],
         "sample_parties": parties[:5],
+        "sample_main": [
+            r for r in (
+                (session["files"].get("main") or {}).get("parsed", {}).get("records") or []
+            )[:5]
+        ],
     }
     session["validation"] = report
     session["status"] = "validated"

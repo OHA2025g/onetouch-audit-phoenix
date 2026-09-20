@@ -203,6 +203,8 @@ export default function CfoCockpit() {
     if (insights) writeCfoInsightsCache(filterQueryKey, insights, value || "cfo-insights");
   };
 
+  const [controlsBusy, setControlsBusy] = useState(false);
+
   const genNarrative = async () => {
     setAiLoading(true);
     try {
@@ -223,10 +225,27 @@ export default function CfoCockpit() {
   };
 
   const runControls = async () => {
+    if (controlsBusy) return;
+    setControlsBusy(true);
     try {
       const { data: r } = await api.post("/controls/run");
-      toast.success(`Controls re-run: ${r.total_failed} failed`);
-    } catch { toast.error("Run failed"); }
+      const s = r.summary || {};
+      const executed = s.executed ?? 0;
+      const failedRows = r.total_failed ?? s.total_failed ?? 0;
+      const controlsWithFails = (r.runs || []).filter((x) => (x.failed || 0) > 0).length;
+      if (failedRows > 0) {
+        toast.warning(
+          `Controls completed · ${executed} executed · ${controlsWithFails} controls flagged · ${Number(failedRows).toLocaleString("en-IN")} exception rows`,
+          { duration: 6000 },
+        );
+      } else {
+        toast.success(`Controls completed · ${executed} executed · no exceptions`);
+      }
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || e?.message || "Control run failed");
+    } finally {
+      setControlsBusy(false);
+    }
   };
 
   const exportXlsx = async () => {
@@ -242,8 +261,8 @@ export default function CfoCockpit() {
     try {
       await downloadExport("/exports/cfo.pdf", "onetouch-cfo.pdf", filterQuery);
       toast.success("PDF downloaded");
-    } catch {
-      toast.error("PDF export failed");
+    } catch (e) {
+      toast.error(e?.message || e?.response?.data?.detail || "PDF export failed");
     }
   };
 
@@ -292,7 +311,9 @@ export default function CfoCockpit() {
           <>
             <SecondaryButton as={Link} to="/audit-committee" data-testid="cta-audit-committee">Audit Committee</SecondaryButton>
             <SecondaryButton as={Link} to="/risk-heatmap" data-testid="cta-risk-intel">Risk Intelligence</SecondaryButton>
-            <SecondaryButton onClick={runControls} data-testid="cta-run-controls"><Play size={11}/> Run All Controls</SecondaryButton>
+            <SecondaryButton onClick={runControls} disabled={controlsBusy} data-testid="cta-run-controls">
+              <Play size={11}/> {controlsBusy ? "Running Controls…" : "Run All Controls"}
+            </SecondaryButton>
             <PrimaryButton onClick={exportXlsx} data-testid="cta-export-xlsx"><Download size={11}/> XLSX</PrimaryButton>
             <PrimaryButton onClick={exportPdf} data-testid="cta-export-pdf"><Download size={11}/> Export PDF</PrimaryButton>
           </>

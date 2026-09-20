@@ -13,9 +13,21 @@ import {
 } from "lucide-react";
 import { cn } from "../lib/utils";
 
+function sectionMatchingPath(navSections, pathname) {
+  for (const sec of navSections) {
+    for (const it of sec.items || []) {
+      const p = it.path || "";
+      if (!p) continue;
+      if (pathname === p || pathname.startsWith(`${p}/`)) return sec.section;
+    }
+  }
+  return navSections[0]?.section ?? null;
+}
+
 export default function AppShell() {
   const [collapsed, setCollapsed] = useState(false);
-  const [openSection, setOpenSection] = useState({});
+  // Accordion: at most one nav section open at a time (section title or null).
+  const [openSection, setOpenSection] = useState(null);
   const { user, logout } = useAuth();
   const nav = useNavigate();
   const location = useLocation();
@@ -32,13 +44,10 @@ export default function AppShell() {
     setStoredWorkspace(workspaceId);
   }, [workspaceId]);
 
+  // Keep only the section that owns the current route open (accordion).
   useEffect(() => {
-    const obj = {};
-    workspaceNav.forEach((s) => {
-      obj[s.section] = true;
-    });
-    setOpenSection(obj);
-  }, [workspaceId, workspaceNav]);
+    setOpenSection(sectionMatchingPath(workspaceNav, location.pathname));
+  }, [workspaceId, workspaceNav, location.pathname]);
 
   const switchWorkspace = () => {
     nav("/workspace");
@@ -94,17 +103,20 @@ export default function AppShell() {
               {!collapsed && (
                 <button
                   className="w-full flex items-center justify-between px-2 py-1 eyebrow hover:text-foreground"
-                  onClick={() => setOpenSection((s) => ({ ...s, [sec.section]: !s[sec.section] }))}
+                  onClick={() =>
+                    setOpenSection((current) => (current === sec.section ? null : sec.section))
+                  }
                   data-testid={`nav-section-${sec.section.replace(/\s+/g, "-").toLowerCase()}`}
+                  aria-expanded={openSection === sec.section}
                 >
                   <span>{sec.section}</span>
                   <ChevronDown
                     size={12}
-                    className={cn("transition-transform duration-200", !openSection[sec.section] && "-rotate-90")}
+                    className={cn("transition-transform duration-200", openSection !== sec.section && "-rotate-90")}
                   />
                 </button>
               )}
-              {(collapsed || openSection[sec.section]) && (
+              {(collapsed || openSection === sec.section) && (
                 <div className="mt-1 space-y-0.5">
                   {sec.items.map((it) => {
                     const Icon = it.icon;

@@ -10,6 +10,7 @@ import pytest
 
 from excel_ingestion import (
     ENTITY_NAME_TO_CODE,
+    MAIN_FIELD_ALIASES,
     build_column_mapping,
     create_session,
     entity_display,
@@ -70,6 +71,31 @@ class TestColumnMapping:
         assert result["mapping"]["entity"] == "Entity Name"
         assert result["mapping"]["party"] is not None
         assert result["coverage_pct"] > 0
+
+    def test_main_ageing_header_aliases(self):
+        columns = [
+            "Unit",
+            "Ageing in days (0 to 30)",
+            "Ageing in days (31 - 60)",
+            "Ageing in days (61 - 90)",
+            "Ageing in days (91 to 180)",
+            "Ageing in days (181 to 360)",
+            "Ageing in days (361 to 730)",
+            "Ageing in days (Above 730)",
+            "Total",
+            "Prepay",
+            "Gross",
+        ]
+        result = build_column_mapping(columns, MAIN_FIELD_ALIASES)
+        assert result["coverage_pct"] == 100.0
+        assert result["mapping"]["b_0_30"] == "Ageing in days (0 to 30)"
+        assert result["mapping"]["b_31_60"] == "Ageing in days (31 - 60)"
+        assert result["mapping"]["b_61_90"] == "Ageing in days (61 - 90)"
+        assert result["mapping"]["b_91_180"] == "Ageing in days (91 to 180)"
+        assert result["mapping"]["b_181_360"] == "Ageing in days (181 to 360)"
+        assert result["mapping"]["b_361_730"] == "Ageing in days (361 to 730)"
+        assert result["mapping"]["b_above_730"] == "Ageing in days (Above 730)"
+        assert result["unmapped_excel_columns"] == []
 
     def test_schema_structure(self):
         schema = get_schema()

@@ -21,7 +21,7 @@ export default function Login() {
   const { login, demoLogin, loading } = useAuth();
   const nav = useNavigate();
   const [email, setEmail] = useState("cfo@onetouch.audit");
-  const [password, setPassword] = useState("");
+  const [password, setPassword] = useState(DEMO_MODE ? "demo123" : "");
   const [err, setErr] = useState("");
   const [demoEnabled, setDemoEnabled] = useState(DEMO_MODE);
   const [oidcEnabled, setOidcEnabled] = useState(false);

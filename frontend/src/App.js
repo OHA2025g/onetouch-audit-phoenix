@@ -18,6 +18,8 @@ import RiskHeatmap from "@/pages/RiskHeatmap";
 import HeatmapDrilldown from "@/pages/HeatmapDrilldown";
 import AgentsWorkbench from "@/pages/AgentsWorkbench";
 import WorkflowAutomation from "@/pages/WorkflowAutomation";
+import DataMappingHub from "@/pages/DataMappingHub";
+import OperationsHub from "@/pages/OperationsHub";
 import DqExceptions from "@/pages/DqExceptions";
 import CollectionQueues from "@/pages/CollectionQueues";
 import ReasonReview from "@/pages/ReasonReview";
@@ -42,6 +44,8 @@ import Exits from "@/pages/Exits";
 
 // Controls
 import ControlLibrary from "@/pages/ControlLibrary";
+import ControlDetail from "@/pages/ControlDetail";
+import ControlRunDetail from "@/pages/ControlRunDetail";
 import ControlRuns from "@/pages/ControlRuns";
 import FailedControls from "@/pages/FailedControls";
 import Exceptions from "@/pages/Exceptions";
@@ -50,6 +54,7 @@ import RepeatFindings from "@/pages/RepeatFindings";
 
 // Tasks
 import TasksList from "@/pages/TasksList";
+import TaskManagementDashboard from "@/pages/TaskManagementDashboard";
 import TaskDetail from "@/pages/TaskDetail";
 import SlaTracker from "@/pages/SlaTracker";
 import EscalationCenter from "@/pages/EscalationCenter";
@@ -73,6 +78,23 @@ import RiskRules from "@/pages/RiskRules";
 import NotificationSettings from "@/pages/NotificationSettings";
 import AuditTrail from "@/pages/AuditTrail";
 import DataIngestion from "@/pages/DataIngestion";
+import IaScopeIngestion from "@/pages/IaScopeIngestion";
+import IaScopeDataRequirement from "@/pages/IaScopeDataRequirement";
+import AuditObservationManagement from "@/pages/AuditObservationManagement";
+import NewAuditReport from "@/pages/NewAuditReport";
+import NewAuditReportBackground from "@/pages/NewAuditReportBackground";
+import NewAuditReportRiskRating from "@/pages/NewAuditReportRiskRating";
+import NewAuditReportDistribution from "@/pages/NewAuditReportDistribution";
+import NewAuditReportSampling from "@/pages/NewAuditReportSampling";
+import NewAuditReportKeyMetrics from "@/pages/NewAuditReportKeyMetrics";
+import NewAuditReportOverallAnalysis from "@/pages/NewAuditReportOverallAnalysis";
+import NewAuditReportAreaWiseSummary from "@/pages/NewAuditReportAreaWiseSummary";
+import NewAuditReportProcessImprovement from "@/pages/NewAuditReportProcessImprovement";
+import NewAuditReportOutstandingCustomer from "@/pages/NewAuditReportOutstandingCustomer";
+import NewAuditReportVendorAdvances from "@/pages/NewAuditReportVendorAdvances";
+import NewAuditReportActionTakenSummary from "@/pages/NewAuditReportActionTakenSummary";
+import NewAuditReportPreview from "@/pages/NewAuditReportPreview";
+import NewAuditObservation from "@/pages/NewAuditObservation";
 
 function Protected({ children }) {
   const { user } = useAuth();
@@ -99,6 +121,26 @@ export default function App() {
           <Route path="/" element={<Navigate to="/workspace" replace/>}/>
           <Route element={<Protected><AppShell/></Protected>}>
             <Route path="/workflow" element={<WorkflowAutomation/>}/>
+            <Route path="/data" element={<DataMappingHub/>}/>
+            <Route path="/operations" element={<OperationsHub/>}/>
+            <Route path="/operations/ia-scope" element={<IaScopeIngestion/>}/>
+            <Route path="/operations/audit-observations" element={<AuditObservationManagement/>}/>
+            <Route path="/operations/new-audit-report" element={<NewAuditReport/>}/>
+            <Route path="/operations/new-audit-report/preview" element={<NewAuditReportPreview/>}/>
+            <Route path="/operations/new-audit-report/background" element={<NewAuditReportBackground/>}/>
+            <Route path="/operations/new-audit-report/risk-rating" element={<NewAuditReportRiskRating/>}/>
+            <Route path="/operations/new-audit-report/distribution" element={<NewAuditReportDistribution/>}/>
+            <Route path="/operations/new-audit-report/sampling" element={<NewAuditReportSampling/>}/>
+            <Route path="/operations/new-audit-report/key-metrics" element={<NewAuditReportKeyMetrics/>}/>
+            <Route path="/operations/new-audit-report/overall-analysis" element={<NewAuditReportOverallAnalysis/>}/>
+            <Route path="/operations/new-audit-report/area-wise-summary" element={<NewAuditReportAreaWiseSummary/>}/>
+            <Route path="/operations/new-audit-report/process-improvement" element={<NewAuditReportProcessImprovement/>}/>
+            <Route path="/operations/new-audit-report/outstanding-customer" element={<NewAuditReportOutstandingCustomer/>}/>
+            <Route path="/operations/new-audit-report/vendor-advances" element={<NewAuditReportVendorAdvances/>}/>
+            <Route path="/operations/new-audit-report/action-taken-summary" element={<NewAuditReportActionTakenSummary/>}/>
+            <Route path="/operations/new-audit-report/observation" element={<NewAuditObservation/>}/>
+            <Route path="/operations/new-observation" element={<Navigate to="/operations/new-audit-report/observation" replace/>}/>
+            <Route path="/reporting/ia-scope-data-requirement" element={<IaScopeDataRequirement/>}/>
             <Route path="/cfo" element={<CfoCockpit/>}/>
             <Route path="/cfo/insights/:section/:key" element={<CfoInsightDrilldown/>}/>
             <Route path="/kpi/:kpiKey" element={<KpiDrilldown/>}/>
@@ -131,12 +173,15 @@ export default function App() {
             <Route path="/exits" element={<Exits/>}/>
 
             <Route path="/controls/library" element={<ControlLibrary/>}/>
+            <Route path="/controls/library/:cid" element={<ControlDetail/>}/>
             <Route path="/controls/runs" element={<ControlRuns/>}/>
+            <Route path="/controls/runs/:rid" element={<ControlRunDetail/>}/>
             <Route path="/controls/failed" element={<FailedControls/>}/>
             <Route path="/exceptions" element={<Exceptions/>}/>
             <Route path="/exceptions/:eid" element={<ExceptionDetail/>}/>
             <Route path="/repeat-findings" element={<RepeatFindings/>}/>
 
+            <Route path="/tasks/dashboard" element={<TaskManagementDashboard/>}/>
             <Route path="/tasks/my" element={<TasksList scope="my"/>}/>
             <Route path="/tasks/assigned-by-me" element={<TasksList scope="assigned-by-me"/>}/>
             <Route path="/tasks/department" element={<TasksList scope="department"/>}/>

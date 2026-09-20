@@ -32,6 +32,8 @@ JOB_SLA_MONITOR = "sla_monitor"
 JOB_PTP_MONITOR = "ptp_monitor"
 JOB_AGENT_APPROVAL_TIMEOUT = "agent_approval_timeout"
 JOB_AGENT_RESUME = "agent_resume"
+JOB_IA_DR_REMINDER = "ia_dr_reminder"
+JOB_OBS_CLOSURE_REMINDER = "obs_closure_reminder"
 
 HandlerFn = Callable[[Dict[str, Any], Dict[str, Any]], Dict[str, Any]]
 PersistFn = Callable[[], Awaitable[None]]
@@ -463,6 +465,16 @@ def sla_schedule_seconds() -> int:
 
 def ptp_schedule_seconds() -> int:
     return max(60, int(os.environ.get("OTA_PTP_MONITOR_SECONDS", "86400")))
+
+
+def ia_dr_reminder_schedule_seconds() -> int:
+    """Automated pending data-requirement reminder interval (default: daily)."""
+    return max(60, int(os.environ.get("OTA_IA_DR_REMINDER_SECONDS", "86400")))
+
+
+def obs_closure_reminder_schedule_seconds() -> int:
+    """Automated observation closure reminder interval (default: daily)."""
+    return max(60, int(os.environ.get("OTA_OBS_CLOSURE_REMINDER_SECONDS", "86400")))
 
 
 def agent_approval_timeout_hours() -> int:

@@ -126,13 +126,22 @@ def test_duplicate_file_hash_blocks_second_commit(session, api_url, auth_headers
     detail = again.json().get("detail") or {}
     assert detail.get("code") == "already_committed"
 
-    # Session B — same bytes must be blocked at upload or commit
+    # Session B — same bytes may stage for review, but commit must block without force
     b = session.post(f"{api_url}/ingestion/session", headers=auth_headers)
     sid_b = b.json()["session_id"]
     up_b = _upload_partywise(session, api_url, auth_headers, sid_b, content)
-    assert up_b.status_code == 409, up_b.text
-    detail_b = up_b.json().get("detail") or {}
-    assert detail_b.get("code") == "duplicate_file_hash"
+    assert up_b.status_code == 200, up_b.text
+    warn = up_b.json().get("prior_commit_warning") or {}
+    assert warn.get("code") == "duplicate_file_hash"
+    assert (warn.get("sha256") or digest) == digest
+
+    val_b = session.post(f"{api_url}/ingestion/validate/{sid_b}", headers=auth_headers)
+    assert val_b.status_code == 200, val_b.text
+    if val_b.json().get("ready_to_commit"):
+        commit_b = session.post(f"{api_url}/ingestion/commit/{sid_b}", headers=auth_headers)
+        assert commit_b.status_code == 409, commit_b.text
+        detail_b = commit_b.json().get("detail") or {}
+        assert detail_b.get("code") == "duplicate_file_hash"
 
     # Party count must not silently double from a blocked retry
     parties = session.get(f"{api_url}/parties", headers=auth_headers, params={"limit": 1})

@@ -26,6 +26,97 @@ from excel_ingestion import (
     is_considered,
     considered_parties,
 )
+from ia_scope_services import (
+    create_session as ia_create_session,
+    save_upload as ia_save_upload,
+    get_mapping_report as ia_get_mapping_report,
+    patch_mapping as ia_patch_mapping,
+    get_preview as ia_get_preview,
+    patch_preview as ia_patch_preview,
+    get_schema as ia_get_schema,
+    get_session as ia_get_session,
+    commit_session_to_mongo as ia_commit_session,
+    load_live_pack as ia_load_live,
+    list_versions as ia_list_versions,
+    get_pack_by_id as ia_get_pack,
+    save_live_pack as ia_save_live,
+    build_export_xlsx as ia_build_export,
+    ensure_data_requirement_questions as ia_ensure_dr_questions,
+    get_data_requirements as ia_get_data_requirements,
+    save_data_requirements as ia_save_data_requirements,
+    add_data_requirement_attachment as ia_add_dr_attachment,
+    find_data_requirement_attachment as ia_find_dr_attachment,
+    delete_data_requirement_attachment as ia_delete_dr_attachment,
+    send_data_requirement_reminders as ia_send_dr_reminders,
+    list_data_requirement_reminders as ia_list_dr_reminders,
+    send_scheduled_data_requirement_reminders as ia_send_scheduled_dr_reminders,
+    collect_pending_data_requirements as ia_collect_pending_dr,
+    build_data_submission_dashboard as ia_build_submission_dashboard,
+)
+from audit_observation_services import (
+    list_reports as aor_list_reports,
+    get_report as aor_get_report,
+    upload_report as aor_upload_report,
+    update_observation as aor_update_observation,
+    update_report_meta as aor_update_report_meta,
+    update_report_section as aor_update_section,
+    get_source_file as aor_get_source_file,
+    build_structured_export as aor_build_export,
+    ensure_cmdcl_sample_report as aor_ensure_cmdcl_sample,
+    reparse_report_from_source as aor_reparse_report,
+    delete_report as aor_delete_report,
+    list_manual_observations as aor_list_manual_observations,
+    create_manual_observation as aor_create_manual_observation,
+    delete_observation as aor_delete_observation,
+    finalize_observation_to_report as aor_finalize_observation,
+    get_observation_for_export as aor_get_observation_for_export,
+    export_observation_pdf as aor_export_observation_pdf,
+    export_observation_docx as aor_export_observation_docx,
+    export_observation_png as aor_export_observation_png,
+    get_manual_background as aor_get_manual_background,
+    save_manual_background as aor_save_manual_background,
+    apply_background_to_report as aor_apply_background_to_report,
+    get_manual_risk_rating as aor_get_manual_risk_rating,
+    save_manual_risk_rating as aor_save_manual_risk_rating,
+    apply_risk_rating_to_report as aor_apply_risk_rating_to_report,
+    get_manual_distribution as aor_get_manual_distribution,
+    save_manual_distribution as aor_save_manual_distribution,
+    apply_distribution_to_report as aor_apply_distribution_to_report,
+    get_manual_sampling as aor_get_manual_sampling,
+    save_manual_sampling as aor_save_manual_sampling,
+    apply_sampling_to_report as aor_apply_sampling_to_report,
+    get_manual_key_metrics as aor_get_manual_key_metrics,
+    save_manual_key_metrics as aor_save_manual_key_metrics,
+    apply_key_metrics_to_report as aor_apply_key_metrics_to_report,
+    get_manual_overall_analysis as aor_get_manual_overall_analysis,
+    save_manual_overall_analysis as aor_save_manual_overall_analysis,
+    apply_overall_analysis_to_report as aor_apply_overall_analysis_to_report,
+    get_manual_area_wise_summary as aor_get_manual_area_wise_summary,
+    save_manual_area_wise_summary as aor_save_manual_area_wise_summary,
+    apply_area_wise_summary_to_report as aor_apply_area_wise_summary_to_report,
+    get_manual_process_improvement as aor_get_manual_process_improvement,
+    save_manual_process_improvement as aor_save_manual_process_improvement,
+    apply_process_improvement_to_report as aor_apply_process_improvement_to_report,
+    get_manual_outstanding_customer as aor_get_manual_outstanding_customer,
+    save_manual_outstanding_customer as aor_save_manual_outstanding_customer,
+    apply_outstanding_customer_to_report as aor_apply_outstanding_customer_to_report,
+    get_manual_vendor_advances as aor_get_manual_vendor_advances,
+    save_manual_vendor_advances as aor_save_manual_vendor_advances,
+    apply_vendor_advances_to_report as aor_apply_vendor_advances_to_report,
+    get_manual_action_taken_summary as aor_get_manual_action_taken_summary,
+    save_manual_action_taken_summary as aor_save_manual_action_taken_summary,
+    apply_action_taken_summary_to_report as aor_apply_action_taken_summary_to_report,
+    get_manual_report_preview as aor_get_manual_report_preview,
+    FIELD_LABELS as AOR_FIELD_LABELS,
+    REQUIRED_FIELDS as AOR_REQUIRED_FIELDS,
+    SAMPLE_CMDCL_FILENAME,
+    default_toc as aor_default_toc,
+)
+from observation_closure_services import (
+    send_scheduled_observation_closure_reminders as obs_send_scheduled_closure_reminders,
+    list_observation_closure_reminders as obs_list_closure_reminders,
+    build_closure_tracker_summary as obs_build_closure_tracker,
+)
 from kpi_drilldown import VALID_KPI_KEYS, build_kpi_drilldown
 from heatmap_drilldown import build_heatmap_drilldown
 from agents import (
@@ -149,6 +240,8 @@ from idempotency import get_idempotent_response, put_idempotent_response, scoped
 from workflow_outbox import (
     JOB_PTP_MONITOR,
     JOB_SLA_MONITOR,
+    JOB_IA_DR_REMINDER,
+    JOB_OBS_CLOSURE_REMINDER,
     drain_outbox,
     enqueue_and_process,
     enqueue_job,
@@ -159,6 +252,8 @@ from workflow_outbox import (
     ptp_schedule_seconds,
     schedule_dedupe_key,
     sla_schedule_seconds,
+    ia_dr_reminder_schedule_seconds,
+    obs_closure_reminder_schedule_seconds,
 )
 from workflow_handlers import default_handlers
 from observability import current_trace_context, observability_status, setup_observability
@@ -386,15 +481,19 @@ async def load_phase2_from_mongo() -> None:
 
 
 async def outbox_worker_loop() -> None:
-    """Poll Mongo outbox; enqueue scheduled SLA/PTP ticks; drain pending jobs."""
+    """Poll Mongo outbox; enqueue scheduled SLA/PTP/IA-DR/obs-closure ticks; drain pending jobs."""
     poll = poll_interval_seconds()
     sla_every = sla_schedule_seconds()
     ptp_every = ptp_schedule_seconds()
+    ia_dr_every = ia_dr_reminder_schedule_seconds()
+    obs_closure_every = obs_closure_reminder_schedule_seconds()
     logging.info(
-        "Outbox worker started (poll=%ss sla=%ss ptp=%ss)",
+        "Outbox worker started (poll=%ss sla=%ss ptp=%ss ia_dr=%ss obs_closure=%ss)",
         poll,
         sla_every,
         ptp_every,
+        ia_dr_every,
+        obs_closure_every,
     )
     try:
         await ensure_outbox_indexes(db)
@@ -417,6 +516,66 @@ async def outbox_worker_loop() -> None:
                     dedupe_key=schedule_dedupe_key(JOB_PTP_MONITOR, ptp_every),
                     payload={"actor": "scheduler", "source": "schedule"},
                 )
+            # Automated IA data-requirement reminders (async path — not sync outbox handler)
+            enq = await enqueue_job(
+                db,
+                job_type=JOB_IA_DR_REMINDER,
+                dedupe_key=schedule_dedupe_key(JOB_IA_DR_REMINDER, ia_dr_every),
+                payload={"actor": "scheduler", "source": "schedule"},
+            )
+            if enq.get("created"):
+                try:
+                    result = await ia_send_scheduled_dr_reminders(db, STORE, DEMO_USERS)
+                    await db.workflow_outbox.update_one(
+                        {"job_id": enq["job"]["job_id"]},
+                        {"$set": {
+                            "status": "completed",
+                            "result": result or {"status": "noop"},
+                            "updated_at": datetime.now(timezone.utc),
+                        }},
+                    )
+                except Exception:
+                    logging.exception("Scheduled IA DR reminder failed")
+                    await db.workflow_outbox.update_one(
+                        {"job_id": enq["job"]["job_id"]},
+                        {"$set": {
+                            "status": "failed",
+                            "last_error": "ia_dr_reminder_failed",
+                            "updated_at": datetime.now(timezone.utc),
+                        }},
+                    )
+            # Automated observation closure reminders (pending MR + action plan due)
+            enq_obs = await enqueue_job(
+                db,
+                job_type=JOB_OBS_CLOSURE_REMINDER,
+                dedupe_key=schedule_dedupe_key(JOB_OBS_CLOSURE_REMINDER, obs_closure_every),
+                payload={"actor": "scheduler", "source": "schedule"},
+            )
+            if enq_obs.get("created"):
+                try:
+                    result = await obs_send_scheduled_closure_reminders(
+                        db, STORE, source="schedule", actor={"email": "scheduler"},
+                    )
+                    await db.workflow_outbox.update_one(
+                        {"job_id": enq_obs["job"]["job_id"]},
+                        {"$set": {
+                            "status": "completed",
+                            "result": result or {"status": "noop"},
+                            "updated_at": datetime.now(timezone.utc),
+                        }},
+                    )
+                    if result and result.get("sent_count"):
+                        schedule_persist_phase2()
+                except Exception:
+                    logging.exception("Scheduled observation closure reminder failed")
+                    await db.workflow_outbox.update_one(
+                        {"job_id": enq_obs["job"]["job_id"]},
+                        {"$set": {
+                            "status": "failed",
+                            "last_error": "obs_closure_reminder_failed",
+                            "updated_at": datetime.now(timezone.utc),
+                        }},
+                    )
             await drain_outbox(
                 db,
                 handlers=_OUTBOX_HANDLERS,
@@ -485,6 +644,11 @@ def party_entity_code(party: Dict[str, Any]) -> str:
 DEMO_USERS = [
     {"id": "u-cfo", "email": "cfo@onetouch.audit", "name": "Marion Acheson", "role": "CFO", "department": "Finance", "entities": []},
     {"id": "u-ia", "email": "ia.head@onetouch.audit", "name": "Priya Sharma", "role": "Group IA Head", "department": "Internal Audit", "entities": []},
+    {"id": "u-ia-tl1", "email": "tl.ia1@onetouch.audit", "name": "Ananya Rao", "role": "Team Lead", "department": "Internal Audit", "entities": []},
+    {"id": "u-ia-tl2", "email": "tl.ia2@onetouch.audit", "name": "Rohit Nair", "role": "Team Lead", "department": "Internal Audit", "entities": []},
+    {"id": "u-ia-tm1", "email": "tm.ia1@onetouch.audit", "name": "Divya Menon", "role": "Delegate", "department": "Internal Audit", "entities": []},
+    {"id": "u-ia-tm2", "email": "tm.ia2@onetouch.audit", "name": "Aakash Pillai", "role": "Delegate", "department": "Internal Audit", "entities": []},
+    {"id": "u-ia-tm3", "email": "tm.ia3@onetouch.audit", "name": "Sonal Gupta", "role": "Delegate", "department": "Internal Audit", "entities": []},
     {"id": "u-fc", "email": "fin.controller@onetouch.audit", "name": "Rajesh Mehta", "role": "Finance Controller", "department": "Finance", "entities": []},
     {"id": "u-leg", "email": "legal@onetouch.audit", "name": "Anita Kapoor", "role": "Legal Manager", "department": "Legal", "entities": ["PP", "PMP", "MOA"]},
     {"id": "u-col", "email": "collection@onetouch.audit", "name": "Vikram Singh", "role": "Collection Manager", "department": "Collections", "entities": ["PP", "PMM"]},
@@ -1955,6 +2119,24 @@ async def cfo_dashboard(
     process: Optional[str] = None,
 ):
     await maybe_refresh_before_read(db, STORE)
+    return _build_cfo_dashboard(
+        entity=entity,
+        period=period,
+        department=department,
+        cost_center=cost_center,
+        consider=consider,
+        process=process,
+    )
+
+
+def _build_cfo_dashboard(
+    entity: Optional[str] = None,
+    period: Optional[str] = None,
+    department: Optional[str] = None,
+    cost_center: Optional[str] = None,
+    consider: Optional[str] = None,
+    process: Optional[str] = None,
+) -> Dict[str, Any]:
     parties, tasks, excs, filters = _filter_cfo_context(
         entity=entity, period=period, department=department,
         cost_center=cost_center, consider=consider, process=process,
@@ -2106,7 +2288,7 @@ def _cfo_export_payload(
     cost_center: Optional[str] = None,
     consider: Optional[str] = None,
 ) -> Dict[str, Any]:
-    dash = cfo_dashboard(
+    dash = _build_cfo_dashboard(
         entity=entity,
         period=period,
         department=department,
@@ -2125,6 +2307,27 @@ def _cfo_export_payload(
             pretty[k] = fmt_inr(v)
         else:
             pretty[k] = v
+
+    # Ordered tiles matching CFO Command Center UI
+    kpi_tiles = [
+        {"label": "Total Debtor Ageing", "value": pretty.get("total_debtor_ageing"), "sub": "Gross · all parties"},
+        {"label": "Net Exposure", "value": pretty.get("net_exposure"), "sub": "Consider · after SD/prepay"},
+        {"label": "Provision", "value": pretty.get("provision"), "sub": "Consider portfolio"},
+        {"label": "Net After Provision", "value": pretty.get("net_after_provision"), "sub": "Consider portfolio"},
+        {
+            "label": "Exposure > 360d",
+            "value": pretty.get("exposure_360"),
+            "sub": f"{pretty.get('exposure_730')} > 730d",
+        },
+        {"label": "High-Risk Cases", "value": pretty.get("high_risk_cases"), "sub": "Consider · VH + Critical"},
+        {"label": "Open Exceptions", "value": pretty.get("open_exceptions"), "sub": ""},
+        {"label": "Open Tasks", "value": pretty.get("open_tasks"), "sub": ""},
+        {"label": "SLA Breached", "value": pretty.get("sla_breached"), "sub": ""},
+        {"label": "Pre-Breach Alerts", "value": pretty.get("pre_breach_alerts"), "sub": ""},
+        {"label": "Evidence Pending", "value": pretty.get("evidence_pending"), "sub": ""},
+        {"label": "CFO Escalations", "value": pretty.get("cfo_escalations"), "sub": ""},
+    ]
+
     top = []
     for p in dash.get("top20") or []:
         top.append({
@@ -2142,8 +2345,15 @@ def _cfo_export_payload(
         "cost_center": cost_center or "",
         "consider": consider or "",
     }
+
+    # Same deterministic briefing the UI "Generate" path uses (use_llm=false)
+    insights = _build_cfo_insights_fallback(_build_cfo_insights_context(metrics=kpis))
+
     return {
         "kpis": pretty,
+        "kpi_tiles": kpi_tiles,
+        "insights": insights,
+        "priority_actions": insights.get("priority_actions") or [],
         "top_parties": top,
         "lineage": dash.get("lineage") or {},
         "filters": filt,
@@ -2186,9 +2396,13 @@ def export_cfo_pdf(
     payload = _cfo_export_payload(entity, period, department, cost_center, consider)
     data = build_cfo_pdf(
         kpis=payload["kpis"],
+        kpi_tiles=payload.get("kpi_tiles"),
+        insights=payload.get("insights"),
+        priority_actions=payload.get("priority_actions"),
         top_parties=payload["top_parties"],
         lineage=payload["lineage"],
         filters=payload["filters"],
+        title="OneTouch Audit - Audit Readiness",
     )
     name = export_filename("dashboard", "pdf")
     return Response(
@@ -2411,6 +2625,10 @@ async def run_controls(
         ctx=ctx,
     )
     STORE["control_runs"].extend(results)
+    # Cap in-memory history (~5 full library runs × ~48 controls).
+    max_control_runs = 240
+    if len(STORE["control_runs"]) > max_control_runs:
+        STORE["control_runs"] = STORE["control_runs"][-max_control_runs:]
     STORE["audit_trail"].append({
         "id": f"AT-{len(STORE['audit_trail'])+1:05d}",
         "event": "Controls Re-Run",
@@ -2422,10 +2640,15 @@ async def run_controls(
         ),
     })
     schedule_persist_phase2()
+    # Slim POST payload: omit failed_records (kept in STORE for GET /controls/runs).
+    slim_runs = [
+        {k: v for k, v in r.items() if k != "failed_records"}
+        for r in results
+    ]
     response = {
         "status": "ok",
         "summary": summary,
-        "runs": results,
+        "runs": slim_runs,
         "total_failed": summary["total_failed"],
     }
     
@@ -2439,7 +2662,9 @@ async def run_controls(
 def control_runs(control_id: Optional[str] = None):
     runs = STORE["control_runs"]
     if control_id: runs = [r for r in runs if r["control_id"] == control_id]
-    return {"items": sorted(runs, key=lambda x: x["run_at"], reverse=True)[:200]}
+    # Slim list payload — full failed_records available via GET /controls/runs/{run_id}
+    items = sorted(runs, key=lambda x: x["run_at"], reverse=True)[:200]
+    return {"items": [{k: v for k, v in r.items() if k != "failed_records"} for r in items]}
 
 @api.get("/controls/failed")
 def failed_controls():
@@ -2451,6 +2676,102 @@ def failed_controls():
         grouped[cid]["exposure"] += e["net_after_provision"]
     items = sorted(grouped.values(), key=lambda x: -x["count"])
     return {"items": items}
+
+
+def _slim_control_run(run: Dict[str, Any]) -> Dict[str, Any]:
+    """List/summary view — omit bulky failed_records arrays."""
+    return {k: v for k, v in run.items() if k != "failed_records"}
+
+
+@api.get("/controls/{control_id}")
+def control_detail(control_id: str):
+    """Drill-down for one control: definition, run history, exceptions, latest failures."""
+    lib = next((c for c in (STORE.get("controls") or CONTROL_LIBRARY) if c.get("id") == control_id), None)
+    if not lib:
+        raise HTTPException(404, f"Control {control_id} not found")
+    defn = get_control_definition(control_id)
+    control = dict(lib)
+    if defn:
+        control.update({
+            "version": defn.get("version"),
+            "executable": bool(defn.get("executable")),
+            "population": defn.get("population"),
+            "formula": defn.get("formula"),
+            "tolerance": defn.get("tolerance"),
+            "owner": defn.get("owner"),
+            "mode": defn.get("mode"),
+            "blocked_reason": defn.get("blocked_reason"),
+        })
+    else:
+        control.update({
+            "version": None,
+            "executable": False,
+            "population": None,
+            "formula": None,
+            "tolerance": None,
+            "owner": None,
+            "mode": None,
+            "blocked_reason": "Evaluator not yet implemented for this control ID",
+        })
+
+    runs_raw = sorted(
+        [r for r in (STORE.get("control_runs") or []) if r.get("control_id") == control_id],
+        key=lambda x: x.get("run_at") or "",
+        reverse=True,
+    )
+    latest = runs_raw[0] if runs_raw else None
+    exceptions = [
+        e for e in (STORE.get("exceptions") or [])
+        if e.get("control_id") == control_id
+    ]
+    exceptions = sorted(exceptions, key=lambda e: -(e.get("net_after_provision") or 0))[:100]
+    failed_records = list((latest or {}).get("failed_records") or [])[:200]
+    return {
+        "control": control,
+        "latest_run": _slim_control_run(latest) if latest else None,
+        "runs": [_slim_control_run(r) for r in runs_raw[:50]],
+        "failed_records": failed_records,
+        "exceptions": exceptions,
+        "summary": {
+            "run_count": len(runs_raw),
+            "exception_count": sum(1 for e in (STORE.get("exceptions") or []) if e.get("control_id") == control_id),
+            "latest_failed": (latest or {}).get("failed") or 0,
+            "latest_tested": (latest or {}).get("tested") or 0,
+            "latest_passed": (latest or {}).get("passed") or 0,
+            "monetary_exposure": (latest or {}).get("monetary_exposure") or 0,
+        },
+    }
+
+
+@api.get("/controls/runs/{run_id}")
+def control_run_detail(run_id: str):
+    """Drill-down for one control run including failed records."""
+    run = next((r for r in (STORE.get("control_runs") or []) if r.get("id") == run_id), None)
+    if not run:
+        raise HTTPException(404, f"Control run {run_id} not found")
+    cid = run.get("control_id")
+    lib = next((c for c in (STORE.get("controls") or CONTROL_LIBRARY) if c.get("id") == cid), None)
+    defn = get_control_definition(cid) if cid else None
+    control = dict(lib) if lib else {"id": cid, "title": run.get("control_title"), "group": run.get("control_group"), "severity": run.get("severity")}
+    if defn:
+        control.update({
+            "version": defn.get("version"),
+            "executable": bool(defn.get("executable")),
+            "population": defn.get("population"),
+            "formula": defn.get("formula"),
+            "tolerance": defn.get("tolerance"),
+            "owner": defn.get("owner"),
+        })
+    exceptions = [
+        e for e in (STORE.get("exceptions") or [])
+        if e.get("control_id") == cid
+    ][:50]
+    return {
+        "run": run,
+        "control": control,
+        "failed_records": list(run.get("failed_records") or [])[:200],
+        "exceptions": exceptions,
+    }
 
 # ---------------- API: Exceptions ----------------
 @api.get("/exceptions")
@@ -2518,6 +2839,113 @@ def patch_exception(eid: str, body: ExceptionPatchIn, user=Depends(current_user)
     return {"exception": e}
 
 # ---------------- API: Tasks ----------------
+@api.get("/dashboard/tasks")
+def task_management_dashboard(user=Depends(current_user)):
+    """Dedicated Task Management Dashboard payload (KPIs + work queues)."""
+    tasks = STORE.get("tasks") or []
+    open_tasks = [t for t in tasks if t.get("status") != "Closed"]
+    closed = [t for t in tasks if t.get("status") == "Closed"]
+    in_review = [t for t in tasks if t.get("status") == "In Review"]
+    breached = [t for t in open_tasks if (t.get("sla_consumed_pct") or 0) >= 100]
+    pre_breach = [t for t in open_tasks if 75 <= (t.get("sla_consumed_pct") or 0) < 100]
+    critical_breach = [t for t in open_tasks if (t.get("sla_consumed_pct") or 0) >= 150]
+    on_track = [t for t in open_tasks if (t.get("sla_consumed_pct") or 0) < 50]
+    warning = [t for t in open_tasks if 50 <= (t.get("sla_consumed_pct") or 0) < 75]
+    evidence_pending = [t for t in open_tasks if not (t.get("evidence_uploaded") or [])]
+    cfo_esc = [t for t in open_tasks if t.get("escalation_level") in ("L3", "L4", "L5")]
+    p1 = [t for t in open_tasks if t.get("priority") == "P1"]
+    uid = (user or {}).get("id")
+    my_open = [t for t in open_tasks if t.get("current_owner") == uid] if uid else []
+
+    def slim(t: Dict[str, Any]) -> Dict[str, Any]:
+        return {
+            "id": t.get("id"),
+            "title": t.get("title"),
+            "party": t.get("party"),
+            "entity": t.get("entity"),
+            "department": t.get("department"),
+            "priority": t.get("priority"),
+            "severity": t.get("severity"),
+            "status": t.get("status"),
+            "sla_consumed_pct": t.get("sla_consumed_pct"),
+            "escalation_level": t.get("escalation_level"),
+            "current_owner": t.get("current_owner"),
+            "due_date": t.get("due_date"),
+        }
+
+    def top_by_sla(rows: List[Dict[str, Any]], n: int = 12) -> List[Dict[str, Any]]:
+        ranked = sorted(rows, key=lambda t: -(float(t.get("sla_consumed_pct") or 0)))
+        return [slim(t) for t in ranked[:n]]
+
+    by_dept: Dict[str, Dict[str, int]] = {}
+    for t in open_tasks:
+        d = t.get("department") or "Unassigned"
+        row = by_dept.setdefault(d, {"department": d, "open": 0, "breached": 0, "pre_breach": 0, "p1": 0})
+        row["open"] += 1
+        pct = float(t.get("sla_consumed_pct") or 0)
+        if pct >= 100:
+            row["breached"] += 1
+        elif pct >= 75:
+            row["pre_breach"] += 1
+        if t.get("priority") == "P1":
+            row["p1"] += 1
+    dept_breakdown = sorted(by_dept.values(), key=lambda r: (-r["breached"], -r["open"]))
+
+    by_priority = []
+    for pri in ("P1", "P2", "P3"):
+        subset = [t for t in open_tasks if t.get("priority") == pri]
+        by_priority.append({
+            "priority": pri,
+            "open": len(subset),
+            "breached": len([t for t in subset if (t.get("sla_consumed_pct") or 0) >= 100]),
+            "pre_breach": len([t for t in subset if 75 <= (t.get("sla_consumed_pct") or 0) < 100]),
+        })
+
+    by_status = [
+        {"status": "Open", "count": len([t for t in tasks if t.get("status") == "Open"])},
+        {"status": "In Review", "count": len(in_review)},
+        {"status": "Closed", "count": len(closed)},
+    ]
+
+    return {
+        "kpis": {
+            "open_tasks": len(open_tasks),
+            "my_tasks": len(my_open),
+            "in_review": len(in_review),
+            "closed": len(closed),
+            "sla_breached": len(breached),
+            "pre_breach": len(pre_breach),
+            "critical_breach": len(critical_breach),
+            "on_track": len(on_track),
+            "warning": len(warning),
+            "evidence_pending": len(evidence_pending),
+            "cfo_escalations": len(cfo_esc),
+            "p1_open": len(p1),
+            "total": len(tasks),
+        },
+        "by_department": dept_breakdown[:12],
+        "by_priority": by_priority,
+        "by_status": by_status,
+        "queues": {
+            "overdue": top_by_sla(breached),
+            "pre_breach": top_by_sla(pre_breach),
+            "escalations": top_by_sla(cfo_esc),
+            "evidence_pending": top_by_sla(evidence_pending),
+            "my_tasks": top_by_sla(my_open),
+        },
+        "views": [
+            {"label": "My Tasks", "path": "/tasks/my", "count": len(my_open)},
+            {"label": "All Open", "path": "/tasks", "count": len(open_tasks)},
+            {"label": "Overdue", "path": "/tasks/overdue", "count": len(breached)},
+            {"label": "Delegate Board", "path": "/tasks/delegate-board", "count": None},
+            {"label": "SLA Tracker", "path": "/sla", "count": None},
+            {"label": "Escalation Center", "path": "/escalation", "count": len(cfo_esc)},
+            {"label": "Approvals", "path": "/approvals", "count": None},
+            {"label": "Closed", "path": "/tasks/closed", "count": len(closed)},
+        ],
+    }
+
+
 @api.get("/tasks")
 def list_tasks(status: Optional[str] = None, priority: Optional[str] = None,
                department: Optional[str] = None, owner: Optional[str] = None,
@@ -4636,29 +5064,27 @@ async def ingestion_upload(session_id: str, file_type: str = Form(...), file: Up
     if not content:
         raise HTTPException(400, "Empty file")
     digest = hashlib.sha256(content).hexdigest()
+    # Detect prior commits but do not block staging — commit path still enforces duplicates.
     dups = await find_duplicate_hashes(db, [digest])
-    if dups:
-        raise HTTPException(
-            status_code=409,
-            detail={
-                "code": "duplicate_file_hash",
-                "message": "This file SHA-256 was already committed in a prior ingestion",
-                "sha256": digest,
-                "duplicates": [
-                    {
-                        "sha256": d.get("sha256"),
-                        "filename": d.get("filename"),
-                        "prior_session_id": d.get("session_id"),
-                        "committed_at": d.get("committed_at"),
-                    }
-                    for d in dups
-                ],
-            },
-        )
     try:
         meta = save_upload(session_id, file_type, file.filename or f"{file_type}.xlsx", content)
     except Exception as e:
         raise HTTPException(400, str(e))
+    prior_warning = None
+    if dups:
+        prior = dups[0]
+        prior_warning = {
+            "code": "duplicate_file_hash",
+            "message": (
+                "This file SHA-256 was already committed in a prior ingestion. "
+                "You can still map and review it in this session; Push to database "
+                "will stay blocked unless a controller overrides with force=true."
+            ),
+            "sha256": digest,
+            "prior_session_id": prior.get("session_id"),
+            "prior_filename": prior.get("filename"),
+            "committed_at": prior.get("committed_at"),
+        }
     return {
         "session_id": session_id,
         "file_type": file_type,
@@ -4667,6 +5093,7 @@ async def ingestion_upload(session_id: str, file_type: str = Form(...), file: Up
         "mapping_coverage_pct": meta["parsed"]["mapping"]["coverage_pct"],
         "sha256": meta.get("sha256"),
         "size": meta.get("size"),
+        "prior_commit_warning": prior_warning,
     }
 
 @api.get("/ingestion/mapping/{session_id}")
@@ -4954,6 +5381,1486 @@ async def ingestion_replay(
     if idempotency_key:
         await put_idempotent_response(db, f"ingest_replay:{session_id}:{idempotency_key}", result, ttl_hours=24)
     return result
+
+
+# ---------------- IA Scope (Operational Work) ----------------
+class IaScopeMappingPatch(BaseModel):
+    fy: Optional[str] = None
+    period: Optional[str] = None
+    sheet_map: Optional[Dict[str, Optional[str]]] = None
+
+
+class IaScopePreviewPatch(BaseModel):
+    fy: Optional[str] = None
+    period: Optional[str] = None
+    pack: Optional[Dict[str, Any]] = None
+
+
+class IaScopeLivePatch(BaseModel):
+    fy: Optional[str] = None
+    period: Optional[str] = None
+    sheets: Optional[Dict[str, Any]] = None
+    pack: Optional[Dict[str, Any]] = None
+    reminder_override_emails: Optional[List[str]] = None
+
+
+class IaScopeDataRequirementSave(BaseModel):
+    pack_id: Optional[str] = None
+    session_id: Optional[str] = None
+    scope_row_index: int
+    scope_sr_no: Optional[str] = ""
+    scope_label: Optional[str] = ""
+    responses: List[Dict[str, Any]] = Field(default_factory=list)
+
+
+class IaScopeReminderRequest(BaseModel):
+    pack_id: str
+    scope_row_index: Optional[int] = None
+    override_emails: Optional[List[str]] = None
+    reminder_override_emails: Optional[List[str]] = None  # persist on pack when provided
+
+
+@api.get("/ia-scope/schema")
+def ia_scope_schema(user=Depends(current_user)):
+    schema = ia_get_schema()
+    ia_users = [
+        {k: v for k, v in u.items() if k != "password"}
+        for u in DEMO_USERS
+        if (u.get("department") or "") == "Internal Audit"
+    ]
+    schema["audit_team_leads"] = [
+        {"id": u["id"], "name": u["name"], "email": u["email"], "role": u["role"]}
+        for u in ia_users
+        if u.get("role") in ("Team Lead", "Group IA Head")
+    ]
+    schema["audit_team_members"] = [
+        {"id": u["id"], "name": u["name"], "email": u["email"], "role": u["role"]}
+        for u in ia_users
+        if u.get("role") == "Delegate"
+    ]
+    return schema
+
+
+@api.post("/ia-scope/session")
+def ia_scope_create_session(user=Depends(current_user)):
+    require_write(user)
+    sid = ia_create_session()
+    return {"session_id": sid, "status": "created"}
+
+
+@api.get("/ia-scope/session/{session_id}")
+def ia_scope_get_session(session_id: str, user=Depends(current_user)):
+    try:
+        session = ia_get_session(session_id)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+    return {
+        "session_id": session_id,
+        "status": session.get("status"),
+        "filename": session.get("filename"),
+        "fy": session.get("fy"),
+        "period": session.get("period"),
+        "excel_sheets": session.get("excel_sheets") or [],
+        "mapping": session.get("mapping"),
+        "committed_at": session.get("committed_at"),
+        "committed_pack_id": session.get("committed_pack_id"),
+    }
+
+
+@api.post("/ia-scope/upload/{session_id}")
+async def ia_scope_upload(session_id: str, file: UploadFile = File(...), user=Depends(current_user)):
+    require_write(user)
+    try:
+        ia_get_session(session_id)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+    content = await file.read()
+    if not content:
+        raise HTTPException(400, "Empty file")
+    try:
+        meta = ia_save_upload(session_id, file.filename or "ia_scope.xlsx", content)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except Exception as e:
+        raise HTTPException(400, f"Failed to parse workbook: {e}")
+    return {"session_id": session_id, **meta}
+
+
+@api.get("/ia-scope/mapping/{session_id}")
+def ia_scope_mapping(session_id: str, user=Depends(current_user)):
+    try:
+        return ia_get_mapping_report(session_id)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+
+
+@api.patch("/ia-scope/mapping/{session_id}")
+def ia_scope_patch_mapping(session_id: str, body: IaScopeMappingPatch, user=Depends(current_user)):
+    require_write(user)
+    try:
+        return ia_patch_mapping(session_id, body.model_dump(exclude_none=True))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.get("/ia-scope/preview/{session_id}")
+def ia_scope_preview(session_id: str, user=Depends(current_user)):
+    try:
+        return ia_get_preview(session_id)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+
+
+@api.patch("/ia-scope/preview/{session_id}")
+def ia_scope_patch_preview(session_id: str, body: IaScopePreviewPatch, user=Depends(current_user)):
+    require_write(user)
+    try:
+        return ia_patch_preview(session_id, body.model_dump(exclude_none=True))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.post("/ia-scope/commit/{session_id}")
+async def ia_scope_commit(session_id: str, user=Depends(current_user)):
+    require_write(user)
+    try:
+        result = await ia_commit_session(db, STORE, session_id, user)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return result
+
+
+@api.get("/ia-scope/live")
+async def ia_scope_live(user=Depends(current_user)):
+    doc = await ia_load_live(db, STORE)
+    if not doc:
+        return {"live": None}
+    return {"live": doc}
+
+
+@api.patch("/ia-scope/live")
+async def ia_scope_patch_live(body: IaScopeLivePatch, user=Depends(current_user)):
+    require_write(user)
+    try:
+        doc = await ia_save_live(db, STORE, body.model_dump(exclude_none=True), user)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"live": doc, "message": "Live IA Scope pack saved"}
+
+
+@api.get("/ia-scope/versions")
+async def ia_scope_versions(
+    fy: Optional[str] = None,
+    period: Optional[str] = None,
+    user=Depends(current_user),
+):
+    return {"versions": await ia_list_versions(db, fy=fy, period=period)}
+
+
+@api.get("/ia-scope/packs/{pack_id}")
+async def ia_scope_get_pack(pack_id: str, user=Depends(current_user)):
+    doc = await ia_get_pack(db, pack_id)
+    if not doc:
+        raise HTTPException(404, "Pack not found")
+    return doc
+
+
+@api.get("/ia-scope/export.xlsx")
+async def ia_scope_export(pack_id: Optional[str] = None, user=Depends(current_user)):
+    if pack_id:
+        doc = await ia_get_pack(db, pack_id)
+    else:
+        doc = await ia_load_live(db, STORE)
+    if not doc:
+        raise HTTPException(404, "No IA Scope pack to export")
+    payload = ia_build_export(doc)
+    fname = f"IA_Scope_{doc.get('fy')}_{doc.get('period')}_v{doc.get('version')}.xlsx"
+    return Response(
+        content=payload,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+@api.get("/ia-scope/data-requirements/questions")
+async def ia_scope_data_requirement_questions(user=Depends(current_user)):
+    questions = await ia_ensure_dr_questions(db)
+    return {
+        "count": len(questions),
+        "questions": [
+            {
+                "id": q.get("id") or q.get("_id"),
+                "sr_no": q.get("sr_no"),
+                "area": q.get("area"),
+                "particulars": q.get("particulars"),
+                "relevant_period": q.get("relevant_period"),
+                "source_file": q.get("source_file"),
+                "source_sheet": q.get("source_sheet"),
+            }
+            for q in questions
+        ],
+    }
+
+
+@api.get("/ia-scope/data-requirements")
+async def ia_scope_get_data_requirements(
+    scope_row_index: int,
+    pack_id: Optional[str] = None,
+    session_id: Optional[str] = None,
+    scope_sr_no: Optional[str] = "",
+    scope_label: Optional[str] = "",
+    user=Depends(current_user),
+):
+    if pack_id is None and session_id is None:
+        raise HTTPException(400, "pack_id or session_id is required")
+    try:
+        return await ia_get_data_requirements(
+            db,
+            scope_row_index=scope_row_index,
+            pack_id=pack_id,
+            session_id=session_id,
+            scope_sr_no=scope_sr_no or "",
+            scope_label=scope_label or "",
+        )
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.put("/ia-scope/data-requirements")
+async def ia_scope_put_data_requirements(body: IaScopeDataRequirementSave, user=Depends(current_user)):
+    require_write(user)
+    if not body.pack_id and not body.session_id:
+        raise HTTPException(400, "pack_id or session_id is required")
+    try:
+        return await ia_save_data_requirements(
+            db,
+            scope_row_index=body.scope_row_index,
+            responses=body.responses,
+            user=user,
+            pack_id=body.pack_id,
+            session_id=body.session_id,
+            scope_sr_no=body.scope_sr_no or "",
+            scope_label=body.scope_label or "",
+        )
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.post("/ia-scope/data-requirements/files")
+async def ia_scope_upload_data_requirement_file(
+    file: UploadFile = File(...),
+    scope_row_index: int = Form(...),
+    sr_no: str = Form(...),
+    pack_id: Optional[str] = Form(None),
+    session_id: Optional[str] = Form(None),
+    scope_sr_no: Optional[str] = Form(""),
+    scope_label: Optional[str] = Form(""),
+    question_id: Optional[str] = Form(""),
+    user=Depends(current_user),
+):
+    """Auditee/IA upload of a document against one data-requirement question."""
+    require_write(user)
+    if not pack_id and not session_id:
+        raise HTTPException(400, "pack_id or session_id is required")
+    raw = await file.read()
+    try:
+        return await ia_add_dr_attachment(
+            db,
+            scope_row_index=scope_row_index,
+            sr_no=sr_no,
+            filename=file.filename or "upload.bin",
+            data=raw,
+            content_type=file.content_type or "application/octet-stream",
+            user=user,
+            pack_id=pack_id,
+            session_id=session_id,
+            scope_sr_no=scope_sr_no or "",
+            scope_label=scope_label or "",
+            question_id=question_id or "",
+        )
+    except ValueError as e:
+        msg = str(e)
+        if "too large" in msg.lower():
+            raise HTTPException(413, msg)
+        raise HTTPException(400, msg)
+    except Exception as exc:  # noqa: BLE001
+        logging.exception("Data requirement file upload failed")
+        raise HTTPException(503, f"Document vault unavailable: {exc}") from exc
+
+
+@api.get("/ia-scope/data-requirements/files/{file_id}/download")
+async def ia_scope_download_data_requirement_file(file_id: str, user=Depends(current_user)):
+    found = await ia_find_dr_attachment(db, file_id)
+    if not found or not found.get("attachment"):
+        raise HTTPException(404, "Attachment not found")
+    att = found["attachment"]
+    if not att.get("object_key"):
+        raise HTTPException(404, "No vaulted file for this attachment")
+    try:
+        data = get_and_verify(
+            att["object_key"],
+            att.get("sha256") or "",
+            backend=att.get("storage_backend"),
+            bucket=att.get("bucket"),
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(404, "Attachment object missing from vault") from exc
+    except HashMismatchError as exc:
+        raise HTTPException(409, f"SHA-256 mismatch for attachment: {exc}") from exc
+    filename = att.get("name") or "attachment.bin"
+    return Response(
+        content=data,
+        media_type=att.get("content_type") or "application/octet-stream",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@api.delete("/ia-scope/data-requirements/files/{file_id}")
+async def ia_scope_delete_data_requirement_file(file_id: str, user=Depends(current_user)):
+    require_write(user)
+    try:
+        return await ia_delete_dr_attachment(db, file_id=file_id, user=user)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+
+
+@api.get("/ia-scope/data-requirements/pending")
+async def ia_scope_pending_data_requirements(
+    pack_id: str,
+    scope_row_index: Optional[int] = None,
+    user=Depends(current_user),
+):
+    doc = await ia_get_pack(db, pack_id)
+    if not doc:
+        raise HTTPException(404, "Pack not found")
+    pending = await ia_collect_pending_dr(db, doc, scope_row_index=scope_row_index)
+    return {
+        "pack_id": pack_id,
+        "pending_count": len(pending),
+        "pending": pending,
+        "reminder_override_emails": doc.get("reminder_override_emails") or [],
+    }
+
+
+@api.get("/ia-scope/dashboard")
+async def ia_scope_submission_dashboard(
+    pack_id: Optional[str] = None,
+    user=Depends(current_user),
+):
+    """Pending Requirement List dashboard (Sample 4) + per-scope submission %."""
+    if pack_id:
+        doc = await ia_get_pack(db, pack_id)
+    else:
+        doc = await ia_load_live(db, STORE)
+    if not doc:
+        raise HTTPException(404, "No IA Scope pack found")
+    return await ia_build_submission_dashboard(db, doc)
+
+
+@api.post("/ia-scope/data-requirements/reminders")
+async def ia_scope_send_data_requirement_reminders(
+    body: IaScopeReminderRequest,
+    user=Depends(current_user),
+):
+    """Send/queue reminder emails for pending data requirements to assignees, leads, and managers."""
+    require_write(user)
+    doc = await ia_get_pack(db, body.pack_id)
+    if not doc:
+        raise HTTPException(404, "Pack not found")
+    if body.reminder_override_emails is not None:
+        try:
+            doc = await ia_save_live(
+                db,
+                STORE,
+                {"reminder_override_emails": body.reminder_override_emails},
+                user,
+            )
+        except ValueError:
+            # Pack may be archived — still send with request-level overrides
+            doc["reminder_override_emails"] = body.reminder_override_emails
+    try:
+        result = await ia_send_dr_reminders(
+            db,
+            STORE,
+            pack=doc,
+            users=DEMO_USERS,
+            actor=user,
+            scope_row_index=body.scope_row_index,
+            override_emails=body.override_emails,
+            source="manual",
+        )
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return result
+
+
+@api.get("/ia-scope/data-requirements/reminders")
+async def ia_scope_list_data_requirement_reminders(
+    pack_id: Optional[str] = None,
+    limit: int = 20,
+    user=Depends(current_user),
+):
+    return {
+        "reminders": await ia_list_dr_reminders(db, pack_id=pack_id, limit=min(limit, 100)),
+    }
+
+
+# ---------------- Audit Observation Management (Operational Work) ----------------
+class AuditObservationPatch(BaseModel):
+    title: Optional[str] = None
+    area: Optional[str] = None
+    point_type: Optional[str] = None
+    risk_rating: Optional[str] = None
+    risk_category: Optional[str] = None
+    slide_label: Optional[str] = None
+    background: Optional[str] = None
+    observation: Optional[str] = None
+    root_cause: Optional[str] = None
+    implication_risk: Optional[str] = None
+    implication: Optional[str] = None
+    recommendation: Optional[str] = None
+    observation_footnotes: Optional[str] = None
+    table_amount_note: Optional[str] = None
+    auditor: Optional[str] = None
+    include_table: Optional[bool] = None
+    observation_table: Optional[Dict[str, Any]] = None
+    management_response: Optional[Dict[str, Any]] = None
+    tables: Optional[List[Dict[str, Any]]] = None
+    continuation_pages: Optional[List[Dict[str, Any]]] = None
+    workflow_status: Optional[str] = None
+    status: Optional[str] = None
+    action_plan_status: Optional[str] = None
+    change_note: Optional[str] = ""
+
+
+class AuditObservationCreateRequest(BaseModel):
+    title: str = ""
+    report_id: Optional[str] = None
+    area: Optional[str] = ""
+    point_type: Optional[str] = "New"
+    risk_rating: Optional[str] = "Medium"
+    risk_category: Optional[str] = ""
+    slide_label: Optional[str] = ""
+    background: str = ""
+    observation: str = ""
+    root_cause: Optional[str] = ""
+    implication_risk: Optional[str] = ""
+    implication: Optional[str] = ""
+    recommendation: Optional[str] = ""
+    observation_footnotes: Optional[str] = ""
+    table_amount_note: Optional[str] = ""
+    auditor: Optional[str] = "N.A. Shah Associates LLP"
+    include_table: Optional[bool] = False
+    observation_table: Optional[Dict[str, Any]] = None
+    management_response: Optional[Dict[str, Any]] = None
+    workflow_status: Optional[str] = "draft"
+    status: Optional[str] = None
+    action_plan_status: Optional[str] = None
+
+
+class AuditObservationFinalizeRequest(BaseModel):
+    target_report_id: Optional[str] = None
+    report_id: Optional[str] = None
+
+
+class AuditObservationReportMetaPatch(BaseModel):
+    title: Optional[str] = None
+    entity: Optional[str] = None
+    period: Optional[str] = None
+    report_no: Optional[str] = None
+    location: Optional[str] = None
+    auditor: Optional[str] = None
+    draft_date: Optional[str] = None
+    final_date: Optional[str] = None
+    change_note: Optional[str] = ""
+
+
+class AuditObservationReparseRequest(BaseModel):
+    change_note: Optional[str] = ""
+
+
+class AuditObservationSectionPatch(BaseModel):
+    content: str = ""
+    change_note: Optional[str] = ""
+    tables: Optional[List[Dict[str, Any]]] = None
+
+
+class AuditBackgroundFields(BaseModel):
+    scope_of_work: Optional[str] = ""
+    objectives_of_audit: Optional[str] = ""
+    management_responsibility: Optional[str] = ""
+
+
+class AuditBackgroundSaveRequest(BaseModel):
+    background_fields: AuditBackgroundFields
+    auditor: Optional[str] = "N.A. Shah Associates LLP"
+    target_report_id: Optional[str] = None
+
+
+class AuditRiskRatingRow(BaseModel):
+    rating: Optional[str] = ""
+    indicator: Optional[str] = ""
+    tone: Optional[str] = "low"
+
+
+class AuditRiskLegendRow(BaseModel):
+    label: Optional[str] = ""
+    indicator: Optional[str] = ""
+
+
+class AuditRiskCategoryRow(BaseModel):
+    category: Optional[str] = ""
+    description: Optional[str] = ""
+
+
+class AuditRiskRatingFields(BaseModel):
+    ratings_intro: Optional[str] = ""
+    ratings: Optional[List[AuditRiskRatingRow]] = None
+    legends_intro: Optional[str] = ""
+    legends: Optional[List[AuditRiskLegendRow]] = None
+    methodology_note: Optional[str] = ""
+    categories_intro: Optional[str] = ""
+    categories: Optional[List[AuditRiskCategoryRow]] = None
+
+
+class AuditRiskRatingSaveRequest(BaseModel):
+    risk_rating_fields: AuditRiskRatingFields
+    auditor: Optional[str] = "N.A. Shah Associates LLP"
+    target_report_id: Optional[str] = None
+
+
+class AuditDistributionRow(BaseModel):
+    report_type: Optional[str] = ""
+    recipient: Optional[str] = ""
+    designation: Optional[str] = ""
+
+
+class AuditDistributionFields(BaseModel):
+    rows: Optional[List[AuditDistributionRow]] = None
+    note: Optional[str] = ""
+
+
+class AuditDistributionSaveRequest(BaseModel):
+    distribution_fields: AuditDistributionFields
+    auditor: Optional[str] = "N.A. Shah Associates LLP"
+    target_report_id: Optional[str] = None
+
+
+class AuditSamplingRow(BaseModel):
+    sr_no: Optional[str] = ""
+    area: Optional[str] = ""
+    checkpoint: Optional[str] = ""
+    pop_count: Optional[str] = "-"
+    pop_value: Optional[str] = "-"
+    sample_count: Optional[str] = "-"
+    sample_value: Optional[str] = "-"
+    cov_count: Optional[str] = "-"
+    cov_value: Optional[str] = "-"
+
+
+class AuditSamplingPage(BaseModel):
+    label: Optional[str] = ""
+    slide_no: Optional[int] = None
+    rows: Optional[List[AuditSamplingRow]] = None
+
+
+class AuditSamplingFields(BaseModel):
+    note: Optional[str] = ""
+    pages: Optional[List[AuditSamplingPage]] = None
+
+
+class AuditSamplingSaveRequest(BaseModel):
+    sampling_fields: AuditSamplingFields
+    auditor: Optional[str] = "N.A. Shah Associates LLP"
+    target_report_id: Optional[str] = None
+
+
+class AuditKeyMetricsRow(BaseModel):
+    particulars: Optional[str] = ""
+    period_a: Optional[str] = ""
+    period_b: Optional[str] = ""
+    emphasis: Optional[bool] = False
+
+
+class AuditKeyMetricsFields(BaseModel):
+    section_title: Optional[str] = "Audit score"
+    period_a_label: Optional[str] = ""
+    period_b_label: Optional[str] = ""
+    slide_no: Optional[int] = 10
+    note: Optional[str] = ""
+    rows: Optional[List[AuditKeyMetricsRow]] = None
+
+
+class AuditKeyMetricsSaveRequest(BaseModel):
+    key_metrics_fields: AuditKeyMetricsFields
+    auditor: Optional[str] = "N.A. Shah Associates LLP"
+    target_report_id: Optional[str] = None
+
+
+class AuditOverallAnalysisRow(BaseModel):
+    area: Optional[str] = ""
+    high: Optional[str] = "-"
+    medium: Optional[str] = "-"
+    low: Optional[str] = "-"
+    recommendatory: Optional[str] = "-"
+    informative: Optional[str] = "-"
+    people: Optional[str] = "-"
+    process: Optional[str] = "-"
+    system: Optional[str] = "-"
+    slide_ref: Optional[str] = ""
+
+
+class AuditOverallAnalysisFields(BaseModel):
+    slide_no: Optional[int] = 11
+    note: Optional[str] = ""
+    rows: Optional[List[AuditOverallAnalysisRow]] = None
+
+
+class AuditOverallAnalysisSaveRequest(BaseModel):
+    overall_analysis_fields: AuditOverallAnalysisFields
+    auditor: Optional[str] = "N.A. Shah Associates LLP"
+    target_report_id: Optional[str] = None
+
+
+class AuditAreaWiseSummaryRow(BaseModel):
+    sr_no: Optional[str] = ""
+    area: Optional[str] = ""
+    observation: Optional[str] = ""
+    root_cause: Optional[str] = "-"
+    risk_rating: Optional[str] = ""
+    new_repeat: Optional[str] = ""
+    slide_ref: Optional[str] = ""
+
+
+class AuditAreaWiseSummaryFields(BaseModel):
+    slide_no: Optional[int] = 12
+    rows: Optional[List[AuditAreaWiseSummaryRow]] = None
+
+
+class AuditAreaWiseSummarySaveRequest(BaseModel):
+    area_wise_summary_fields: AuditAreaWiseSummaryFields
+    auditor: Optional[str] = "N.A. Shah Associates LLP"
+    target_report_id: Optional[str] = None
+
+
+class AuditProcessImprovementItem(BaseModel):
+    slide_title: Optional[str] = "Process Improvement Opportunities"
+    slide_no: Optional[int] = 20
+    area: Optional[str] = ""
+    risk_rating: Optional[str] = "Recommendatory"
+    new_repeat: Optional[str] = "New"
+    headline: Optional[str] = ""
+    background: Optional[str] = ""
+    recommendation: Optional[str] = ""
+    management_response: Optional[str] = ""
+    person_responsible: Optional[str] = ""
+    target_date: Optional[str] = ""
+
+
+class AuditProcessImprovementFields(BaseModel):
+    items: Optional[List[AuditProcessImprovementItem]] = None
+
+
+class AuditProcessImprovementSaveRequest(BaseModel):
+    process_improvement_fields: AuditProcessImprovementFields
+    auditor: Optional[str] = "N.A. Shah Associates LLP"
+    target_report_id: Optional[str] = None
+
+
+class AuditOutstandingAgeingRow(BaseModel):
+    ageing: Optional[str] = ""
+    amount: Optional[str] = ""
+    pct: Optional[str] = ""
+    emphasis: Optional[bool] = False
+
+
+class AuditOutstandingCustomerRow(BaseModel):
+    unit_no: Optional[str] = ""
+    customer_name: Optional[str] = ""
+    amount: Optional[str] = ""
+    remarks: Optional[str] = ""
+
+
+class AuditOutstandingCustomerItem(BaseModel):
+    slide_title: Optional[str] = "Outstanding customer due"
+    slide_no: Optional[int] = 21
+    risk_rating: Optional[str] = "Informative"
+    new_repeat: Optional[str] = "Repeat"
+    background: Optional[str] = ""
+    information: Optional[str] = ""
+    ageing_unit: Optional[str] = "(₹ in crores)"
+    ageing_rows: Optional[List[AuditOutstandingAgeingRow]] = None
+    notes: Optional[List[str]] = None
+    top_customers: Optional[List[AuditOutstandingCustomerRow]] = None
+    annexure_note: Optional[str] = ""
+
+
+class AuditOutstandingCustomerFields(BaseModel):
+    items: Optional[List[AuditOutstandingCustomerItem]] = None
+
+
+class AuditOutstandingCustomerSaveRequest(BaseModel):
+    outstanding_customer_fields: AuditOutstandingCustomerFields
+    auditor: Optional[str] = "N.A. Shah Associates LLP"
+    target_report_id: Optional[str] = None
+
+
+class AuditVendorAdvanceRow(BaseModel):
+    vendor_name: Optional[str] = ""
+    ageing: Optional[str] = ""
+    amount: Optional[str] = ""
+    amount_last: Optional[str] = ""
+    nature: Optional[str] = ""
+
+
+class AuditVendorAdvanceTable(BaseModel):
+    heading: Optional[str] = ""
+    rows: Optional[List[AuditVendorAdvanceRow]] = None
+    total_amount: Optional[str] = ""
+    total_amount_last: Optional[str] = ""
+
+
+class AuditVendorAdvancesItem(BaseModel):
+    slide_title: Optional[str] = "Unadjusted vendor advances"
+    slide_no: Optional[int] = 24
+    risk_category: Optional[str] = "People & Process"
+    risk_rating: Optional[str] = "Medium"
+    new_repeat: Optional[str] = "Repeat"
+    amount_unit: Optional[str] = "(₹ in lakhs)"
+    tables: Optional[List[AuditVendorAdvanceTable]] = None
+
+
+class AuditVendorAdvancesFields(BaseModel):
+    items: Optional[List[AuditVendorAdvancesItem]] = None
+
+
+class AuditVendorAdvancesSaveRequest(BaseModel):
+    vendor_advances_fields: AuditVendorAdvancesFields
+    auditor: Optional[str] = "N.A. Shah Associates LLP"
+    target_report_id: Optional[str] = None
+
+
+class AuditActionTakenRow(BaseModel):
+    area: Optional[str] = ""
+    open_prior: Optional[str] = "-"
+    implemented: Optional[str] = "-"
+    not_due: Optional[str] = "-"
+    added_current: Optional[str] = "-"
+    open_as_on: Optional[str] = "-"
+    emphasis: Optional[bool] = False
+
+
+class AuditActionTakenSummaryItem(BaseModel):
+    slide_title: Optional[str] = "Action taken summary for previous audit observations"
+    slide_no: Optional[int] = 33
+    status_as_on: Optional[str] = "30-Mar-26"
+    group_header: Optional[str] = "Total Observations"
+    open_as_on_header: Optional[str] = "Open as on 30-Mar-26\n(A-B-C+D)"
+    rows: Optional[List[AuditActionTakenRow]] = None
+    annexure_note: Optional[str] = "Refer Annexure 7A for details"
+    implemented_heading: Optional[str] = "Points which are implemented"
+    implemented_points: Optional[List[str]] = None
+    not_implemented_heading: Optional[str] = "Points which are not implemented"
+    not_implemented_points: Optional[List[str]] = None
+
+
+class AuditActionTakenSummaryFields(BaseModel):
+    items: Optional[List[AuditActionTakenSummaryItem]] = None
+
+
+class AuditActionTakenSummarySaveRequest(BaseModel):
+    action_taken_summary_fields: AuditActionTakenSummaryFields
+    auditor: Optional[str] = "N.A. Shah Associates LLP"
+    target_report_id: Optional[str] = None
+
+
+@api.get("/audit-observations/schema")
+async def audit_observations_schema(user=Depends(current_user)):
+    return {
+        "required_fields": [{"id": k, "label": AOR_FIELD_LABELS[k]} for k in AOR_REQUIRED_FIELDS],
+        "toc": aor_default_toc(),
+        "accepted_types": ["application/pdf", ".pdf"],
+        "sample_refs": [
+            "Sample 5 - CMDCL_PMCC - Q4'26 - Internal Audit Report.pdf",
+            "Sample 5 - PCPL Bangalore_Residential_H2 FY26 Internal Audit Report.pdf",
+        ],
+    }
+
+
+@api.get("/audit-observations")
+async def audit_observations_list(limit: int = 50, user=Depends(current_user)):
+    return {"items": await aor_list_reports(db, limit=limit)}
+
+
+@api.post("/audit-observations/ensure/cmdcl-sample")
+async def audit_observations_ensure_cmdcl_sample(user=Depends(current_user)):
+    """Convert bundled CMDCL Sample 5 PDF into editable report webpage (once)."""
+    require_write(user)
+    doc = await aor_ensure_cmdcl_sample(db, user)
+    if not doc:
+        raise HTTPException(404, f"Sample file not found on server ({SAMPLE_CMDCL_FILENAME})")
+    return doc
+
+
+@api.post("/audit-observations/upload")
+async def audit_observations_upload(
+    file: UploadFile = File(...),
+    user=Depends(current_user),
+):
+    require_write(user)
+    raw = await file.read()
+    if len(raw) > 25 * 1024 * 1024:
+        raise HTTPException(413, "File too large (max 25MB)")
+    try:
+        return await aor_upload_report(
+            db,
+            filename=file.filename or "audit-report.pdf",
+            data=raw,
+            content_type=file.content_type or "application/pdf",
+            user=user,
+        )
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.get("/audit-observations/manual")
+async def audit_observations_list_manual(report_id: Optional[str] = None, user=Depends(current_user)):
+    try:
+        return await aor_list_manual_observations(db, user, report_id)
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.get("/audit-observations/manual/preview")
+async def audit_observations_manual_preview(report_id: Optional[str] = None, user=Depends(current_user)):
+    """Full New Audit Report workspace (or uploaded report) preview."""
+    try:
+        return await aor_get_manual_report_preview(db, user, report_id)
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.get("/audit-observations/manual/background")
+async def audit_observations_get_manual_background(report_id: Optional[str] = None, user=Depends(current_user)):
+    try:
+        return await aor_get_manual_background(db, user, report_id)
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.post("/audit-observations/manual/background")
+async def audit_observations_save_manual_background(
+    body: AuditBackgroundSaveRequest,
+    user=Depends(current_user),
+):
+    require_write(user)
+    payload = body.model_dump()
+    try:
+        if body.report_id:
+            return await aor_save_manual_background(db, payload=payload, user=user, report_id=body.report_id)
+        if body.target_report_id:
+            return await aor_apply_background_to_report(
+                db,
+                target_report_id=body.target_report_id,
+                payload=payload,
+                user=user,
+            )
+        return await aor_save_manual_background(db, payload=payload, user=user)
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.get("/audit-observations/manual/risk-rating")
+async def audit_observations_get_manual_risk_rating(report_id: Optional[str] = None, user=Depends(current_user)):
+    try:
+        return await aor_get_manual_risk_rating(db, user, report_id)
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.post("/audit-observations/manual/risk-rating")
+async def audit_observations_save_manual_risk_rating(
+    body: AuditRiskRatingSaveRequest,
+    user=Depends(current_user),
+):
+    require_write(user)
+    payload = body.model_dump()
+    try:
+        if body.report_id:
+            return await aor_save_manual_risk_rating(db, payload=payload, user=user, report_id=body.report_id)
+        if body.target_report_id:
+            return await aor_apply_risk_rating_to_report(
+                db,
+                target_report_id=body.target_report_id,
+                payload=payload,
+                user=user,
+            )
+        return await aor_save_manual_risk_rating(db, payload=payload, user=user)
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.get("/audit-observations/manual/distribution")
+async def audit_observations_get_manual_distribution(report_id: Optional[str] = None, user=Depends(current_user)):
+    try:
+        return await aor_get_manual_distribution(db, user, report_id)
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.post("/audit-observations/manual/distribution")
+async def audit_observations_save_manual_distribution(
+    body: AuditDistributionSaveRequest,
+    user=Depends(current_user),
+):
+    require_write(user)
+    payload = body.model_dump()
+    try:
+        if body.report_id:
+            return await aor_save_manual_distribution(db, payload=payload, user=user, report_id=body.report_id)
+        if body.target_report_id:
+            return await aor_apply_distribution_to_report(
+                db,
+                target_report_id=body.target_report_id,
+                payload=payload,
+                user=user,
+            )
+        return await aor_save_manual_distribution(db, payload=payload, user=user)
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.get("/audit-observations/manual/sampling")
+async def audit_observations_get_manual_sampling(report_id: Optional[str] = None, user=Depends(current_user)):
+    try:
+        return await aor_get_manual_sampling(db, user, report_id)
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.post("/audit-observations/manual/sampling")
+async def audit_observations_save_manual_sampling(
+    body: AuditSamplingSaveRequest,
+    user=Depends(current_user),
+):
+    require_write(user)
+    payload = body.model_dump()
+    try:
+        if body.report_id:
+            return await aor_save_manual_sampling(db, payload=payload, user=user, report_id=body.report_id)
+        if body.target_report_id:
+            return await aor_apply_sampling_to_report(
+                db,
+                target_report_id=body.target_report_id,
+                payload=payload,
+                user=user,
+            )
+        return await aor_save_manual_sampling(db, payload=payload, user=user)
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.get("/audit-observations/manual/key-metrics")
+async def audit_observations_get_manual_key_metrics(report_id: Optional[str] = None, user=Depends(current_user)):
+    try:
+        return await aor_get_manual_key_metrics(db, user, report_id)
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.post("/audit-observations/manual/key-metrics")
+async def audit_observations_save_manual_key_metrics(
+    body: AuditKeyMetricsSaveRequest,
+    user=Depends(current_user),
+):
+    require_write(user)
+    payload = body.model_dump()
+    try:
+        if body.report_id:
+            return await aor_save_manual_key_metrics(db, payload=payload, user=user, report_id=body.report_id)
+        if body.target_report_id:
+            return await aor_apply_key_metrics_to_report(
+                db,
+                target_report_id=body.target_report_id,
+                payload=payload,
+                user=user,
+            )
+        return await aor_save_manual_key_metrics(db, payload=payload, user=user)
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.get("/audit-observations/manual/overall-analysis")
+async def audit_observations_get_manual_overall_analysis(report_id: Optional[str] = None, user=Depends(current_user)):
+    try:
+        return await aor_get_manual_overall_analysis(db, user, report_id)
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.post("/audit-observations/manual/overall-analysis")
+async def audit_observations_save_manual_overall_analysis(
+    body: AuditOverallAnalysisSaveRequest,
+    user=Depends(current_user),
+):
+    require_write(user)
+    payload = body.model_dump()
+    try:
+        if body.report_id:
+            return await aor_save_manual_overall_analysis(db, payload=payload, user=user, report_id=body.report_id)
+        if body.target_report_id:
+            return await aor_apply_overall_analysis_to_report(
+                db,
+                target_report_id=body.target_report_id,
+                payload=payload,
+                user=user,
+            )
+        return await aor_save_manual_overall_analysis(db, payload=payload, user=user)
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.get("/audit-observations/manual/area-wise-summary")
+async def audit_observations_get_manual_area_wise_summary(report_id: Optional[str] = None, user=Depends(current_user)):
+    try:
+        return await aor_get_manual_area_wise_summary(db, user, report_id)
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.post("/audit-observations/manual/area-wise-summary")
+async def audit_observations_save_manual_area_wise_summary(
+    body: AuditAreaWiseSummarySaveRequest,
+    user=Depends(current_user),
+):
+    require_write(user)
+    payload = body.model_dump()
+    try:
+        if body.report_id:
+            return await aor_save_manual_area_wise_summary(db, payload=payload, user=user, report_id=body.report_id)
+        if body.target_report_id:
+            return await aor_apply_area_wise_summary_to_report(
+                db,
+                target_report_id=body.target_report_id,
+                payload=payload,
+                user=user,
+            )
+        return await aor_save_manual_area_wise_summary(db, payload=payload, user=user)
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.get("/audit-observations/manual/process-improvement")
+async def audit_observations_get_manual_process_improvement(report_id: Optional[str] = None, user=Depends(current_user)):
+    try:
+        return await aor_get_manual_process_improvement(db, user, report_id)
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.post("/audit-observations/manual/process-improvement")
+async def audit_observations_save_manual_process_improvement(
+    body: AuditProcessImprovementSaveRequest,
+    user=Depends(current_user),
+):
+    require_write(user)
+    payload = body.model_dump()
+    try:
+        if body.report_id:
+            return await aor_save_manual_process_improvement(db, payload=payload, user=user, report_id=body.report_id)
+        if body.target_report_id:
+            return await aor_apply_process_improvement_to_report(
+                db,
+                target_report_id=body.target_report_id,
+                payload=payload,
+                user=user,
+            )
+        return await aor_save_manual_process_improvement(db, payload=payload, user=user)
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.get("/audit-observations/manual/outstanding-customer")
+async def audit_observations_get_manual_outstanding_customer(report_id: Optional[str] = None, user=Depends(current_user)):
+    try:
+        return await aor_get_manual_outstanding_customer(db, user, report_id)
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.post("/audit-observations/manual/outstanding-customer")
+async def audit_observations_save_manual_outstanding_customer(
+    body: AuditOutstandingCustomerSaveRequest,
+    user=Depends(current_user),
+):
+    require_write(user)
+    payload = body.model_dump()
+    try:
+        if body.report_id:
+            return await aor_save_manual_outstanding_customer(db, payload=payload, user=user, report_id=body.report_id)
+        if body.target_report_id:
+            return await aor_apply_outstanding_customer_to_report(
+                db,
+                target_report_id=body.target_report_id,
+                payload=payload,
+                user=user,
+            )
+        return await aor_save_manual_outstanding_customer(db, payload=payload, user=user)
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.get("/audit-observations/manual/vendor-advances")
+async def audit_observations_get_manual_vendor_advances(report_id: Optional[str] = None, user=Depends(current_user)):
+    try:
+        return await aor_get_manual_vendor_advances(db, user, report_id)
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.post("/audit-observations/manual/vendor-advances")
+async def audit_observations_save_manual_vendor_advances(
+    body: AuditVendorAdvancesSaveRequest,
+    user=Depends(current_user),
+):
+    require_write(user)
+    payload = body.model_dump()
+    try:
+        if body.report_id:
+            return await aor_save_manual_vendor_advances(db, payload=payload, user=user, report_id=body.report_id)
+        if body.target_report_id:
+            return await aor_apply_vendor_advances_to_report(
+                db,
+                target_report_id=body.target_report_id,
+                payload=payload,
+                user=user,
+            )
+        return await aor_save_manual_vendor_advances(db, payload=payload, user=user)
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.get("/audit-observations/manual/action-taken-summary")
+async def audit_observations_get_manual_action_taken_summary(report_id: Optional[str] = None, user=Depends(current_user)):
+    try:
+        return await aor_get_manual_action_taken_summary(db, user, report_id)
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.post("/audit-observations/manual/action-taken-summary")
+async def audit_observations_save_manual_action_taken_summary(
+    body: AuditActionTakenSummarySaveRequest,
+    user=Depends(current_user),
+):
+    require_write(user)
+    payload = body.model_dump()
+    try:
+        if body.report_id:
+            return await aor_save_manual_action_taken_summary(db, payload=payload, user=user, report_id=body.report_id)
+        if body.target_report_id:
+            return await aor_apply_action_taken_summary_to_report(
+                db,
+                target_report_id=body.target_report_id,
+                payload=payload,
+                user=user,
+            )
+        return await aor_save_manual_action_taken_summary(db, payload=payload, user=user)
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.post("/audit-observations/manual")
+async def audit_observations_create_manual(
+    body: AuditObservationCreateRequest,
+    user=Depends(current_user),
+):
+    require_write(user)
+    try:
+        payload = body.model_dump()
+        result = await aor_create_manual_observation(
+            db,
+            payload=payload,
+            user=user,
+            report_id=payload.get("report_id"),
+            store=STORE,
+        )
+        if (result.get("observation") or {}).get("action_task_id"):
+            schedule_persist_phase2()
+        return result
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@api.get("/audit-observations/closure-tracker")
+async def audit_observations_closure_tracker(user=Depends(current_user)):
+    """Hub summary: pending MR, overdue action plans, last reminder run."""
+    return await obs_build_closure_tracker(db, STORE)
+
+
+@api.get("/audit-observations/closure-reminders")
+async def audit_observations_list_closure_reminders(
+    observation_id: Optional[str] = None,
+    limit: int = 50,
+    user=Depends(current_user),
+):
+    return {
+        "reminders": await obs_list_closure_reminders(
+            db, observation_id=observation_id, limit=min(limit, 100),
+        ),
+    }
+
+
+@api.post("/audit-observations/closure-reminders/run")
+async def audit_observations_run_closure_reminders(user=Depends(current_user)):
+    """Manual trigger for observation closure reminders (write role)."""
+    require_write(user)
+    result = await obs_send_scheduled_closure_reminders(
+        db, STORE, source="manual", actor=user,
+    )
+    if result.get("sent_count"):
+        schedule_persist_phase2()
+    return result
+
+
+@api.get("/audit-observations/{report_id}")
+async def audit_observations_get(report_id: str, user=Depends(current_user)):
+    doc = await aor_get_report(db, report_id)
+    if not doc:
+        raise HTTPException(404, "Report not found")
+    return doc
+
+
+@api.delete("/audit-observations/{report_id}/observations/{observation_id}")
+async def audit_observations_delete_observation(
+    report_id: str,
+    observation_id: str,
+    user=Depends(current_user),
+):
+    require_write(user)
+    try:
+        return await aor_delete_observation(
+            db,
+            report_id=report_id,
+            observation_id=observation_id,
+            user=user,
+        )
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.delete("/audit-observations/{report_id}")
+async def audit_observations_delete(report_id: str, user=Depends(current_user)):
+    require_write(user)
+    try:
+        return await aor_delete_report(db, report_id=report_id, user=user)
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.patch("/audit-observations/{report_id}")
+async def audit_observations_patch_meta(
+    report_id: str,
+    body: AuditObservationReportMetaPatch,
+    user=Depends(current_user),
+):
+    require_write(user)
+    patch = body.model_dump(exclude_unset=True)
+    change_note = patch.pop("change_note", "") or ""
+    try:
+        return await aor_update_report_meta(
+            db,
+            report_id=report_id,
+            patch=patch,
+            user=user,
+            change_note=change_note,
+        )
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.patch("/audit-observations/{report_id}/observations/{observation_id}")
+async def audit_observations_patch_observation(
+    report_id: str,
+    observation_id: str,
+    body: AuditObservationPatch,
+    user=Depends(current_user),
+):
+    require_write(user)
+    patch = body.model_dump(exclude_unset=True)
+    change_note = patch.pop("change_note", "") or ""
+    try:
+        result = await aor_update_observation(
+            db,
+            report_id=report_id,
+            observation_id=observation_id,
+            patch=patch,
+            user=user,
+            change_note=change_note,
+            store=STORE,
+        )
+        # Persist tasks if an action-plan task was created
+        obs_list = result.get("observations") or []
+        matched = next((o for o in obs_list if o.get("id") == observation_id), None)
+        if matched and matched.get("action_task_id"):
+            schedule_persist_phase2()
+        return result
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.patch("/audit-observations/{report_id}/sections/{section_id}")
+async def audit_observations_patch_section(
+    report_id: str,
+    section_id: str,
+    body: AuditObservationSectionPatch,
+    user=Depends(current_user),
+):
+    require_write(user)
+    try:
+        return await aor_update_section(
+            db,
+            report_id=report_id,
+            section_id=section_id,
+            content=body.content or "",
+            user=user,
+            change_note=body.change_note or "",
+            tables=body.tables,
+        )
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.get("/audit-observations/{report_id}/versions")
+async def audit_observations_versions(report_id: str, user=Depends(current_user)):
+    doc = await aor_get_report(db, report_id)
+    if not doc:
+        raise HTTPException(404, "Report not found")
+    return {
+        "report_id": report_id,
+        "version": doc.get("version"),
+        "versions": doc.get("versions") or [],
+    }
+
+
+@api.get("/audit-observations/{report_id}/download")
+async def audit_observations_download_source(report_id: str, user=Depends(current_user)):
+    """Authorized users download the original uploaded audit report PDF."""
+    try:
+        data, filename, content_type = await aor_get_source_file(db, report_id)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+    except FileNotFoundError:
+        raise HTTPException(404, "Source file missing from vault")
+    safe_name = filename.replace('"', "")
+    return Response(
+        content=data,
+        media_type=content_type or "application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
+    )
+
+
+@api.post("/audit-observations/{report_id}/reparse")
+async def audit_observations_reparse(
+    report_id: str,
+    body: AuditObservationReparseRequest,
+    user=Depends(current_user),
+):
+    """Re-convert stored PDF into the editable observation webpage."""
+    require_write(user)
+    try:
+        return await aor_reparse_report(
+            db,
+            report_id=report_id,
+            user=user,
+            change_note=body.change_note or "",
+        )
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.get("/audit-observations/{report_id}/export")
+async def audit_observations_export_structured(report_id: str, user=Depends(current_user)):
+    """Download the current edited structured observation report as text."""
+    doc = await aor_get_report(db, report_id)
+    if not doc:
+        raise HTTPException(404, "Report not found")
+    body = aor_build_export(doc)
+    fname = f"{(doc.get('id') or report_id)}-v{doc.get('version') or 1}-observations.txt"
+    return Response(
+        content=body.encode("utf-8"),
+        media_type="text/plain; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+@api.post("/audit-observations/{report_id}/observations/{observation_id}/finalize")
+async def audit_observations_finalize(
+    report_id: str,
+    observation_id: str,
+    body: AuditObservationFinalizeRequest,
+    user=Depends(current_user),
+):
+    """Step 3: final save — add observation into a particular report library."""
+    require_write(user)
+    try:
+        target = body.target_report_id or body.report_id or report_id
+        result = await aor_finalize_observation(
+            db,
+            source_report_id=report_id,
+            observation_id=observation_id,
+            target_report_id=target,
+            user=user,
+            store=STORE,
+        )
+        if (result.get("observation") or {}).get("action_task_id"):
+            schedule_persist_phase2()
+        return result
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.get("/audit-observations/{report_id}/observations/{observation_id}/export/{fmt}")
+async def audit_observations_export_one(
+    report_id: str,
+    observation_id: str,
+    fmt: str,
+    user=Depends(current_user),
+):
+    """Download a single observation as PDF, Word (.doc), or PNG image."""
+    try:
+        obs = await aor_get_observation_for_export(db, report_id, observation_id)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+
+    fmt_l = (fmt or "").lower().strip()
+    slug = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in (obs.get("title") or "observation"))[:60] or "observation"
+    try:
+        if fmt_l in ("pdf",):
+            data = aor_export_observation_pdf(obs)
+            return Response(
+                content=data,
+                media_type="application/pdf",
+                headers={"Content-Disposition": f'attachment; filename="{slug}.pdf"'},
+            )
+        if fmt_l in ("docx", "doc", "word"):
+            data = aor_export_observation_docx(obs)
+            return Response(
+                content=data,
+                media_type="application/msword",
+                headers={"Content-Disposition": f'attachment; filename="{slug}.doc"'},
+            )
+        if fmt_l in ("png", "image", "img"):
+            data = aor_export_observation_png(obs)
+            return Response(
+                content=data,
+                media_type="image/png",
+                headers={"Content-Disposition": f'attachment; filename="{slug}.png"'},
+            )
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    raise HTTPException(400, "Unsupported format. Use pdf, docx, or png.")
+
 
 # ---------------- Hierarchy / Config ----------------
 @api.get("/config/hierarchy")

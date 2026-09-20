@@ -12,6 +12,12 @@ from typing import Dict, List, Optional, Tuple
 _ACTION_RULES: List[Tuple[str, str, str]] = [
     ("POST", "/api/controls/run", "can_run_controls"),
     ("POST", "/api/ingestion/", "can_ingest"),
+    # Auditee document upload/delete on data requirements (before broad ia-scope ingest gate)
+    ("POST", "/api/ia-scope/data-requirements/files", "can_write_generic"),
+    ("DELETE", "/api/ia-scope/data-requirements/files", "can_write_generic"),
+    ("POST", "/api/ia-scope/data-requirements/reminders", "can_write_generic"),
+    ("*", "/api/ia-scope/", "can_ingest"),
+    ("*", "/api/audit-observations", "can_ingest"),
     ("POST", "/api/agents/runs/", "can_approve_agents"),  # approve/reject — before /agents/run
     ("POST", "/api/agents/run", "can_run_agents"),
     ("POST", "/api/provision", "can_mutate_provision"),

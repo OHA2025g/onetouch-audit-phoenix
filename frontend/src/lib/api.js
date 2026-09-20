@@ -1,8 +1,9 @@
 // Centralized API client
 import axios from "axios";
 
-const BACKEND = process.env.REACT_APP_BACKEND_URL;
-export const API_BASE = `${BACKEND}/api`;
+// Empty/undefined REACT_APP_BACKEND_URL → same-origin /api (nginx proxy in Docker)
+const BACKEND = (process.env.REACT_APP_BACKEND_URL || "").replace(/\/$/, "");
+export const API_BASE = BACKEND ? `${BACKEND}/api` : "/api";
 
 export const api = axios.create({
   baseURL: API_BASE,
@@ -53,18 +54,76 @@ export const fmtNum = (v) => {
 
 export const fmtPct = (v) => (v === null || v === undefined ? "-" : `${Number(v).toFixed(1)}%`);
 
-/** Authenticated binary download (XLSX / PDF exports). */
+/** Normalize FastAPI / axios error payloads into a safe toast string. */
+export function apiErrorMessage(err, fallback = "Request failed") {
+  const detail = err?.response?.data?.detail ?? err?.response?.data?.message ?? err?.message;
+  if (detail == null || detail === "") return fallback;
+  if (typeof detail === "string") return detail;
+  if (typeof detail === "object") {
+    if (typeof detail.message === "string" && detail.message) return detail.message;
+    if (typeof detail.msg === "string" && detail.msg) return detail.msg;
+    if (Array.isArray(detail)) {
+      const parts = detail
+        .map((item) => {
+          if (typeof item === "string") return item;
+          if (item && typeof item.msg === "string") return item.msg;
+          if (item && typeof item.message === "string") return item.message;
+          return null;
+        })
+        .filter(Boolean);
+      if (parts.length) return parts.join("; ");
+    }
+    try {
+      return JSON.stringify(detail);
+    } catch {
+      return fallback;
+    }
+  }
+  return String(detail);
+}
+
+/** Authenticated binary download (XLSX / PDF / document attachments). */
 export async function downloadExport(path, filename, params = {}) {
-  const res = await api.get(path, { params, responseType: "blob" });
-  const blob = new Blob([res.data], { type: res.headers["content-type"] || "application/octet-stream" });
-  const url = window.URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  const cd = res.headers["content-disposition"] || "";
-  const m = /filename="?([^"]+)"?/i.exec(cd);
-  a.download = m?.[1] || filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  window.URL.revokeObjectURL(url);
+  try {
+    const res = await api.get(path, { params, responseType: "blob" });
+    const contentType = String(res.headers["content-type"] || "");
+    const disposition = String(res.headers["content-disposition"] || "");
+    const hasFilename = /filename=/i.test(disposition);
+    // FastAPI errors are JSON blobs — don't treat real text/csv downloads as errors
+    if (contentType.includes("application/json") && !hasFilename) {
+      const text = await res.data.text();
+      let detail = text;
+      try {
+        const parsed = JSON.parse(text);
+        detail = parsed.detail || parsed.message || text;
+      } catch {
+        /* keep raw text */
+      }
+      throw new Error(typeof detail === "string" ? detail : "Export failed");
+    }
+    const blob = new Blob([res.data], { type: contentType || "application/octet-stream" });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    const m = /filename\*?=(?:UTF-8''|")?([^\";]+)"?/i.exec(disposition);
+    a.download = decodeURIComponent(m?.[1] || filename);
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+  } catch (err) {
+    // Axios may wrap blob error bodies
+    const data = err?.response?.data;
+    if (data instanceof Blob) {
+      try {
+        const text = await data.text();
+        const parsed = JSON.parse(text);
+        const detail = parsed.detail || parsed.message || text;
+        throw new Error(typeof detail === "string" ? detail : "Export failed");
+      } catch (inner) {
+        if (inner instanceof Error && inner.message !== "Export failed") throw inner;
+      }
+    }
+    throw err;
+  }
 }

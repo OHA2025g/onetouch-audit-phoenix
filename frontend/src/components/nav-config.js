@@ -1,14 +1,16 @@
-// Sidebar navigation - filtered by post-login workspace (workflow | reporting)
+// Sidebar navigation - filtered by post-login workspace
 import {
   Crown, Gavel, Briefcase, FileText, ShieldAlert, ListTree, Beaker,
   TrendingDown, Building2, Users, Wallet, Layers, ScrollText, BookOpen,
   ClipboardList, Bell, CheckCircle2, AlertTriangle, FileWarning,
   PackageOpen, Bot, Network, Sparkles, Flame, BadgeCheck, Inbox,
   Send, ListChecks, Hourglass, ShieldCheck, FileCheck2, FolderArchive, Database,
-  GitBranch, Timer, Megaphone, Activity
+  GitBranch, Timer, Megaphone, Activity, Upload, Wrench, LayoutDashboard, FileSearch,
 } from "lucide-react";
 
-/** @typedef {"workflow" | "reporting"} WorkspaceId */
+/** @typedef {"workflow" | "reporting" | "data" | "operations"} WorkspaceId */
+
+export const WORKSPACE_IDS = /** @type {const} */ (["workflow", "reporting", "data", "operations"]);
 
 export const WORKSPACE_META = {
   workflow: {
@@ -21,11 +23,25 @@ export const WORKSPACE_META = {
     label: "Agentic AI Reporting",
     home: "/cfo",
   },
+  data: {
+    id: "data",
+    label: "Data Upload & Agentic Mapping",
+    home: "/data",
+  },
+  operations: {
+    id: "operations",
+    label: "Operational Work",
+    home: "/operations",
+  },
 };
+
+const ALL = ["workflow", "reporting", "data", "operations"];
+const WF_REP = ["workflow", "reporting"];
+const OPS = ["operations"];
+const DATA = ["data"];
 
 /**
  * Full nav tree. Each item declares which workspace(s) it belongs to.
- * Shared config (masters, audit trail) appears in both.
  */
 export const NAV = [
   {
@@ -37,121 +53,123 @@ export const NAV = [
       { id: "ai-narrative", label: "AI Narrative", icon: Sparkles, path: "/ai-narrative", workspaces: ["reporting"] },
       { id: "agents", label: "Agent Workbench", icon: Bot, path: "/agents", workspaces: ["workflow"] },
       { id: "risk-heatmap", label: "Risk Heatmap", icon: Flame, path: "/risk-heatmap", workspaces: ["reporting"] },
+      { id: "data-hub", label: "Data Mapping Hub", icon: Upload, path: "/data", workspaces: DATA },
+      { id: "operations-hub", label: "Operations Hub", icon: Wrench, path: "/operations", workspaces: OPS },
+      { id: "ia-scope", label: "IA Scope Pack", icon: BookOpen, path: "/operations/ia-scope", workspaces: OPS },
+      { id: "audit-observations", label: "Audit Observation Management", icon: FileSearch, path: "/operations/audit-observations", workspaces: OPS },
+      { id: "new-audit-report", label: "New Audit Report", icon: FileText, path: "/operations/new-audit-report", workspaces: OPS },
     ],
   },
   {
     section: "Receivables Assurance",
     items: [
-      { id: "ageing-tower", label: "Ageing Control Tower", icon: ListTree, path: "/ageing", workspaces: ["reporting"] },
-      { id: "entity-exposure", label: "Entity Exposure", icon: Building2, path: "/entities", workspaces: ["reporting"] },
-      { id: "party-register", label: "Party-wise Register", icon: Users, path: "/parties", workspaces: ["reporting"] },
-      { id: "net-exposure", label: "Net Exposure Analysis", icon: TrendingDown, path: "/net-exposure", workspaces: ["reporting"] },
-      { id: "security-deposit", label: "Security Deposit Review", icon: Wallet, path: "/security-deposit", workspaces: ["workflow"] },
-      { id: "prepayment", label: "Prepayment Review", icon: Layers, path: "/prepayment", workspaces: ["reporting"] },
-      { id: "provision", label: "Provision Adequacy", icon: ScrollText, path: "/provision", workspaces: ["workflow", "reporting"] },
-      { id: "forecast", label: "Cash Recovery Forecast", icon: TrendingDown, path: "/forecast", workspaces: ["workflow", "reporting"] },
-      { id: "recon", label: "Payment Recon", icon: Activity, path: "/recon", workspaces: ["workflow"] },
-      { id: "invoices", label: "Invoice Extract", icon: FileText, path: "/invoices", workspaces: ["workflow"] },
-      { id: "disputes", label: "Disputes & Waivers", icon: FileWarning, path: "/disputes", workspaces: ["workflow"] },
-      { id: "litigation-cases", label: "Litigation Cases", icon: Gavel, path: "/litigation/cases", workspaces: ["workflow"] },
-      { id: "exits", label: "Exit / F&F Cases", icon: Briefcase, path: "/exits", workspaces: ["workflow"] },
+      { id: "ageing-tower", label: "Ageing Control Tower", icon: ListTree, path: "/ageing", workspaces: [...WF_REP, ...DATA] },
+      { id: "entity-exposure", label: "Entity Exposure", icon: Building2, path: "/entities", workspaces: [...WF_REP, ...DATA] },
+      { id: "party-register", label: "Party-wise Register", icon: Users, path: "/parties", workspaces: [...WF_REP, ...DATA] },
+      { id: "net-exposure", label: "Net Exposure Analysis", icon: TrendingDown, path: "/net-exposure", workspaces: WF_REP },
+      { id: "security-deposit", label: "Security Deposit Review", icon: Wallet, path: "/security-deposit", workspaces: WF_REP },
+      { id: "prepayment", label: "Prepayment Review", icon: Layers, path: "/prepayment", workspaces: WF_REP },
+      { id: "provision", label: "Provision Adequacy", icon: ScrollText, path: "/provision", workspaces: WF_REP },
+      { id: "forecast", label: "Cash Recovery Forecast", icon: TrendingDown, path: "/forecast", workspaces: WF_REP },
+      { id: "recon", label: "Payment Recon", icon: Activity, path: "/recon", workspaces: [...WF_REP, ...DATA] },
+      { id: "invoices", label: "Invoice Extract", icon: FileText, path: "/invoices", workspaces: [...WF_REP, ...DATA] },
+      { id: "disputes", label: "Disputes & Waivers", icon: FileWarning, path: "/disputes", workspaces: [...WF_REP, ...OPS] },
+      { id: "litigation-cases", label: "Litigation Cases", icon: Gavel, path: "/litigation/cases", workspaces: [...WF_REP, ...OPS] },
+      { id: "exits", label: "Exit / F&F Cases", icon: Briefcase, path: "/exits", workspaces: [...WF_REP, ...OPS] },
     ],
   },
   {
     section: "Controls",
     items: [
-      { id: "dq-exceptions", label: "DQ Exceptions", icon: ShieldCheck, path: "/dq/exceptions", workspaces: ["workflow"] },
-      { id: "control-library", label: "Control Library", icon: BookOpen, path: "/controls/library", workspaces: ["workflow"] },
-      { id: "control-runs", label: "Control Runs", icon: Beaker, path: "/controls/runs", workspaces: ["workflow"] },
-      { id: "failed-controls", label: "Failed Controls", icon: AlertTriangle, path: "/controls/failed", workspaces: ["workflow"] },
-      { id: "exceptions", label: "Exceptions", icon: ShieldAlert, path: "/exceptions", workspaces: ["workflow"] },
-      { id: "repeat-findings", label: "Repeat Findings", icon: FileWarning, path: "/repeat-findings", workspaces: ["workflow"] },
+      { id: "dq-exceptions", label: "DQ Exceptions", icon: ShieldCheck, path: "/dq/exceptions", workspaces: [...WF_REP, ...DATA] },
+      { id: "control-library", label: "Control Library", icon: BookOpen, path: "/controls/library", workspaces: WF_REP },
+      { id: "control-runs", label: "Control Runs", icon: Beaker, path: "/controls/runs", workspaces: WF_REP },
+      { id: "failed-controls", label: "Failed Controls", icon: AlertTriangle, path: "/controls/failed", workspaces: [...WF_REP, ...OPS] },
+      { id: "exceptions", label: "Exceptions", icon: ShieldAlert, path: "/exceptions", workspaces: [...WF_REP, ...OPS] },
+      { id: "repeat-findings", label: "Repeat Findings", icon: FileWarning, path: "/repeat-findings", workspaces: [...WF_REP, ...OPS] },
     ],
   },
   {
     section: "Action Command Center",
     items: [
-      { id: "collection-queues", label: "Collection Queues", icon: ListChecks, path: "/collections/queues", workspaces: ["workflow"] },
-      { id: "nba-queue", label: "NBA Recommendations", icon: Sparkles, path: "/collections/nba", workspaces: ["workflow"] },
-      { id: "promises", label: "Promise-to-Pay", icon: Hourglass, path: "/collections/promises", workspaces: ["workflow"] },
-      { id: "comms", label: "Comms & Dunning", icon: Megaphone, path: "/collections/comms", workspaces: ["workflow"] },
-      { id: "my-tasks", label: "My Tasks", icon: ClipboardList, path: "/tasks/my", workspaces: ["workflow"] },
-      { id: "assigned-by-me", label: "Assigned by Me", icon: Send, path: "/tasks/assigned-by-me", workspaces: ["workflow"] },
-      { id: "dept-tasks", label: "Department Tasks", icon: Layers, path: "/tasks/department", workspaces: ["workflow"] },
-      { id: "team-tasks", label: "Team Tasks", icon: Users, path: "/tasks/team", workspaces: ["workflow"] },
-      { id: "delegate-board", label: "Delegate Board", icon: Network, path: "/tasks/delegate-board", workspaces: ["workflow"] },
-      { id: "sla-tracker", label: "SLA Tracker", icon: Timer, path: "/sla", workspaces: ["workflow"] },
-      { id: "escalation", label: "Escalation Center", icon: Megaphone, path: "/escalation", workspaces: ["workflow"] },
-      { id: "approvals", label: "Approval Queue", icon: CheckCircle2, path: "/approvals", workspaces: ["workflow"] },
-      { id: "overdue", label: "Overdue Tasks", icon: Hourglass, path: "/tasks/overdue", workspaces: ["workflow"] },
-      { id: "closed", label: "Closed Tasks", icon: BadgeCheck, path: "/tasks/closed", workspaces: ["workflow"] },
+      { id: "task-dashboard", label: "Task Management", icon: ClipboardList, path: "/tasks/dashboard", workspaces: [...WF_REP, ...OPS] },
+      { id: "collection-queues", label: "Collection Queues", icon: ListChecks, path: "/collections/queues", workspaces: [...WF_REP, ...OPS] },
+      { id: "nba-queue", label: "NBA Recommendations", icon: Sparkles, path: "/collections/nba", workspaces: [...WF_REP, ...OPS] },
+      { id: "promises", label: "Promise-to-Pay", icon: Hourglass, path: "/collections/promises", workspaces: [...WF_REP, ...OPS] },
+      { id: "comms", label: "Comms & Dunning", icon: Megaphone, path: "/collections/comms", workspaces: [...WF_REP, ...OPS] },
+      { id: "my-tasks", label: "My Tasks", icon: ClipboardList, path: "/tasks/my", workspaces: [...WF_REP, ...OPS] },
+      { id: "assigned-by-me", label: "Assigned by Me", icon: Send, path: "/tasks/assigned-by-me", workspaces: [...WF_REP, ...OPS] },
+      { id: "dept-tasks", label: "Department Tasks", icon: Layers, path: "/tasks/department", workspaces: [...WF_REP, ...OPS] },
+      { id: "team-tasks", label: "Team Tasks", icon: Users, path: "/tasks/team", workspaces: [...WF_REP, ...OPS] },
+      { id: "delegate-board", label: "Delegate Board", icon: Network, path: "/tasks/delegate-board", workspaces: [...WF_REP, ...OPS] },
+      { id: "sla-tracker", label: "SLA Tracker", icon: Timer, path: "/sla", workspaces: [...WF_REP, ...OPS] },
+      { id: "escalation", label: "Escalation Center", icon: Megaphone, path: "/escalation", workspaces: [...WF_REP, ...OPS] },
+      { id: "approvals", label: "Approval Queue", icon: CheckCircle2, path: "/approvals", workspaces: [...WF_REP, ...OPS] },
+      { id: "overdue", label: "Overdue Tasks", icon: Hourglass, path: "/tasks/overdue", workspaces: [...WF_REP, ...OPS] },
+      { id: "closed", label: "Closed Tasks", icon: BadgeCheck, path: "/tasks/closed", workspaces: [...WF_REP, ...OPS] },
     ],
   },
   {
     section: "Evidence",
     items: [
-      { id: "reason-review", label: "Reason Review", icon: FileCheck2, path: "/reasons", workspaces: ["workflow"] },
-      { id: "evidence-hub", label: "Evidence Hub", icon: FolderArchive, path: "/evidence", workspaces: ["workflow"] },
-      { id: "evidence-requests", label: "Evidence Requests", icon: Inbox, path: "/evidence/requests", workspaces: ["workflow"] },
-      { id: "evidence-review", label: "Evidence Review", icon: FileCheck2, path: "/evidence/review", workspaces: ["workflow"] },
-      { id: "ai-evidence", label: "AI Evidence Validation", icon: Bot, path: "/evidence/ai", workspaces: ["workflow"] },
-      { id: "audit-pack", label: "Audit Evidence Pack", icon: PackageOpen, path: "/evidence/pack", workspaces: ["workflow", "reporting"] },
+      { id: "reason-review", label: "Reason Review", icon: FileCheck2, path: "/reasons", workspaces: [...WF_REP, ...OPS, ...DATA] },
+      { id: "evidence-hub", label: "Evidence Hub", icon: FolderArchive, path: "/evidence", workspaces: [...WF_REP, ...OPS] },
+      { id: "evidence-requests", label: "Evidence Requests", icon: Inbox, path: "/evidence/requests", workspaces: [...WF_REP, ...OPS] },
+      { id: "evidence-review", label: "Evidence Review", icon: FileCheck2, path: "/evidence/review", workspaces: [...WF_REP, ...OPS] },
+      { id: "ai-evidence", label: "AI Evidence Validation", icon: Bot, path: "/evidence/ai", workspaces: [...WF_REP, ...OPS] },
+      { id: "audit-pack", label: "Audit Evidence Pack", icon: PackageOpen, path: "/evidence/pack", workspaces: [...WF_REP, ...OPS] },
+    ],
+  },
+  {
+    section: "Data",
+    items: [
+      {
+        id: "ia-scope-data-requirement",
+        label: "IA Scope Data Requirement",
+        icon: LayoutDashboard,
+        path: "/reporting/ia-scope-data-requirement",
+        workspaces: ["reporting"],
+      },
     ],
   },
   {
     section: "Configuration",
     items: [
-      { id: "entity-master", label: "Entity Master", icon: Database, path: "/config/entities", workspaces: ["workflow", "reporting"] },
-      { id: "data-ingestion", label: "Excel Data Ingestion", icon: FileText, path: "/config/data-ingestion", workspaces: ["workflow"] },
-      { id: "party-master", label: "Party Master", icon: Users, path: "/config/parties", workspaces: ["workflow", "reporting"] },
-      { id: "hierarchy", label: "User Hierarchy", icon: GitBranch, path: "/config/hierarchy", workspaces: ["workflow"] },
-      { id: "sla-rules", label: "SLA Rules", icon: Timer, path: "/config/sla-rules", workspaces: ["workflow"] },
-      { id: "escalation-matrix", label: "Escalation Matrix", icon: Megaphone, path: "/config/escalation-matrix", workspaces: ["workflow"] },
-      { id: "risk-rules", label: "Risk Scoring Rules", icon: Activity, path: "/config/risk-rules", workspaces: ["workflow", "reporting"] },
-      { id: "notifications-settings", label: "Notification Settings", icon: Bell, path: "/config/notifications", workspaces: ["workflow", "reporting"] },
-      { id: "audit-trail", label: "Audit Trail", icon: ScrollText, path: "/audit-trail", workspaces: ["workflow", "reporting"] },
+      { id: "entity-master", label: "Entity Master", icon: Database, path: "/config/entities", workspaces: [...WF_REP, ...DATA] },
+      { id: "data-ingestion", label: "Excel Data Ingestion", icon: FileText, path: "/config/data-ingestion", workspaces: ["workflow", ...DATA] },
+      { id: "party-master", label: "Party Master", icon: Users, path: "/config/parties", workspaces: [...WF_REP, ...DATA] },
+      { id: "hierarchy", label: "User Hierarchy", icon: GitBranch, path: "/config/hierarchy", workspaces: ["workflow", ...OPS] },
+      { id: "sla-rules", label: "SLA Rules", icon: Timer, path: "/config/sla-rules", workspaces: ["workflow", ...OPS] },
+      { id: "escalation-matrix", label: "Escalation Matrix", icon: Megaphone, path: "/config/escalation-matrix", workspaces: ["workflow", ...OPS] },
+      { id: "risk-rules", label: "Risk Scoring Rules", icon: Activity, path: "/config/risk-rules", workspaces: WF_REP },
+      { id: "notifications-settings", label: "Notification Settings", icon: Bell, path: "/config/notifications", workspaces: ALL },
+      { id: "audit-trail", label: "Audit Trail", icon: ScrollText, path: "/audit-trail", workspaces: ALL },
     ],
   },
 ];
 
 export const FLAT_NAV = NAV.flatMap((s) => s.items.map((i) => ({ ...i, section: s.section })));
 
+/**
+ * Path → workspace hints for exclusive homes only.
+ * Shared section routes intentionally omit hints so the stored workspace is preserved.
+ */
 const PATH_WORKSPACE_HINTS = [
   { prefix: "/workflow", workspace: "workflow" },
   { prefix: "/agents", workspace: "workflow" },
-  { prefix: "/dq", workspace: "workflow" },
-  { prefix: "/controls", workspace: "workflow" },
-  { prefix: "/exceptions", workspace: "workflow" },
-  { prefix: "/repeat-findings", workspace: "workflow" },
-  { prefix: "/collections", workspace: "workflow" },
-  { prefix: "/tasks", workspace: "workflow" },
-  { prefix: "/sla", workspace: "workflow" },
-  { prefix: "/escalation", workspace: "workflow" },
-  { prefix: "/approvals", workspace: "workflow" },
-  { prefix: "/reasons", workspace: "workflow" },
-  { prefix: "/evidence", workspace: "workflow" },
-  { prefix: "/disputes", workspace: "workflow" },
-  { prefix: "/litigation", workspace: "workflow" },
-  { prefix: "/exits", workspace: "workflow" },
-  { prefix: "/fnf", workspace: "workflow" },
-  { prefix: "/security-deposit", workspace: "workflow" },
-  { prefix: "/recon", workspace: "workflow" },
-  { prefix: "/invoices", workspace: "workflow" },
-  { prefix: "/config/data-ingestion", workspace: "workflow" },
-  { prefix: "/config/hierarchy", workspace: "workflow" },
-  { prefix: "/config/sla-rules", workspace: "workflow" },
-  { prefix: "/config/escalation-matrix", workspace: "workflow" },
+  { prefix: "/data", workspace: "data" },
+  { prefix: "/operations", workspace: "operations" },
   { prefix: "/cfo", workspace: "reporting" },
   { prefix: "/kpi", workspace: "reporting" },
   { prefix: "/audit-committee", workspace: "reporting" },
   { prefix: "/ai-narrative", workspace: "reporting" },
   { prefix: "/risk-heatmap", workspace: "reporting" },
-  { prefix: "/ageing", workspace: "reporting" },
-  { prefix: "/entities", workspace: "reporting" },
-  { prefix: "/parties", workspace: "reporting" },
-  { prefix: "/net-exposure", workspace: "reporting" },
-  { prefix: "/prepayment", workspace: "reporting" },
+  { prefix: "/reporting", workspace: "reporting" },
 ];
+
+export function isWorkspaceId(id) {
+  return WORKSPACE_IDS.includes(id);
+}
 
 export function inferWorkspaceFromPath(pathname) {
   const path = pathname || "";
@@ -160,14 +178,13 @@ export function inferWorkspaceFromPath(pathname) {
       return hint.workspace;
     }
   }
-  // Shared routes (provision, forecast, config masters) - keep stored preference
   return null;
 }
 
 export function getStoredWorkspace() {
   try {
     const v = localStorage.getItem("ota_workspace");
-    if (v === "workflow" || v === "reporting") return v;
+    if (isWorkspaceId(v)) return v;
   } catch {
     /* ignore */
   }
@@ -176,7 +193,7 @@ export function getStoredWorkspace() {
 
 export function setStoredWorkspace(id) {
   try {
-    if (id === "workflow" || id === "reporting") {
+    if (isWorkspaceId(id)) {
       localStorage.setItem("ota_workspace", id);
     }
   } catch {
@@ -190,9 +207,9 @@ export function resolveWorkspace(pathname) {
 }
 
 export function navForWorkspace(workspaceId) {
-  const ws = workspaceId === "reporting" ? "reporting" : "workflow";
+  const ws = isWorkspaceId(workspaceId) ? workspaceId : "workflow";
   return NAV.map((sec) => ({
     ...sec,
-    items: sec.items.filter((it) => (it.workspaces || ["workflow", "reporting"]).includes(ws)),
+    items: sec.items.filter((it) => (it.workspaces || ALL).includes(ws)),
   })).filter((sec) => sec.items.length > 0);
 }

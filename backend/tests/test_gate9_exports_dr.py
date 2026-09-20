@@ -25,12 +25,26 @@ def test_build_cfo_xlsx_bytes():
 
 def test_build_cfo_pdf_bytes():
     data = build_cfo_pdf(
-        kpis={"net_after_provision": "₹1.00 Cr"},
-        top_parties=[{"party": "Acme", "entity": "PP", "net_after_provision_fmt": "₹1L"}],
+        kpis={"net_after_provision": "Rs.1.00 Cr", "sla_breached": 3},
+        kpi_tiles=[
+            {"label": "Net After Provision", "value": "Rs.1.00 Cr", "sub": "Consider portfolio"},
+            {"label": "SLA Breached", "value": 3, "sub": ""},
+        ],
+        insights={
+            "headline": "Portfolio brief",
+            "key_findings": [{"title": "Net after provision", "detail": "Stable residual.", "metric": "Rs.1 Cr"}],
+            "priority_actions": [{"priority": "P1", "action": "Clear breaches", "owner": "CFO", "metric": "3"}],
+            "exposure": {"net_after_provision": "Rs.1 Cr"},
+            "workflow_status": {"sla_breached": 3},
+        },
+        priority_actions=[{"priority": "P1", "action": "Clear breaches", "owner": "CFO", "metric": "3"}],
+        top_parties=[{"party": "Acme", "entity": "PP", "net_after_provision_fmt": "Rs.1L"}],
         filters={"entity": "PP"},
     )
     assert data.startswith(b"%PDF")
-    assert len(data) > 200
+    assert len(data) > 500
+    # Content streams are compressed; still expect PDF trailer
+    assert b"%%EOF" in data[-64:]
 
 
 def test_export_filename():

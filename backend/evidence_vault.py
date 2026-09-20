@@ -227,6 +227,31 @@ def get_object_bytes(object_key: str, *, backend: Optional[str] = None, bucket: 
     return path.read_bytes()
 
 
+def delete_object(object_key: str, *, backend: Optional[str] = None, bucket: Optional[str] = None) -> bool:
+    """Best-effort delete of a stored object. Returns True if removed or already absent."""
+    if not object_key:
+        return False
+    backend = backend or evidence_backend()
+    try:
+        if backend == "minio":
+            cfg = minio_config()
+            client = _s3_client()
+            client.delete_object(Bucket=bucket or cfg["bucket"], Key=object_key)
+            return True
+        path = local_root() / object_key
+        if path.is_file():
+            path.unlink()
+            return True
+        alt = Path(object_key)
+        if alt.is_file():
+            alt.unlink()
+            return True
+        return True
+    except Exception:
+        logger.exception("Failed to delete evidence object key=%s", object_key)
+        return False
+
+
 def verify_object_hash(data: bytes, expected_sha256: str) -> bool:
     if not expected_sha256:
         return False

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { api, fmtINR, fmtNum } from "@/lib/api";
+import { api, apiErrorMessage, fmtINR, fmtNum } from "@/lib/api";
 import { entityName } from "@/lib/entities";
 import { SectionHeader, Card, CardHeader, KpiTile } from "@/components/Atoms";
 import { Loading, LoadError } from "@/components/Loading";
@@ -93,8 +93,18 @@ function UploadSlot({ slot, uploaded, onUpload, loading }) {
         {uploaded && <CheckCircle2 className="w-5 h-5 text-good shrink-0" />}
       </div>
       {uploaded ? (
-        <div className="text-xs mono text-muted-foreground bg-card border border-border px-3 py-2">
-          {uploaded.filename} · {fmtNum(uploaded.row_count)} rows · {uploaded.mapping_coverage_pct?.toFixed?.(1) ?? uploaded.mapping_coverage_pct}% mapped
+        <div className="text-xs mono text-muted-foreground bg-card border border-border px-3 py-2 space-y-1">
+          <div>
+            {uploaded.filename} · {fmtNum(uploaded.row_count)} rows · {uploaded.mapping_coverage_pct?.toFixed?.(1) ?? uploaded.mapping_coverage_pct}% auto-mapped
+          </div>
+          <div className="text-[10px] uppercase text-muted-foreground/80">
+            Staged only — not written to database until commit
+          </div>
+          {uploaded.prior_commit_warning && (
+            <div className="text-[10px] text-amber-800 bg-amber-50 border border-amber-200 px-2 py-1.5 normal-case tracking-normal">
+              {uploaded.prior_commit_warning}
+            </div>
+          )}
         </div>
       ) : (
         <div className="text-xs text-muted-foreground mono">No file uploaded</div>
@@ -168,25 +178,250 @@ function MappingTable({ mapping }) {
   );
 }
 
+function formatSampleValue(value) {
+  if (value === null || value === undefined || value === "") return "—";
+  if (typeof value === "number") {
+    return Number.isInteger(value) ? fmtNum(value) : fmtINR(value);
+  }
+  return String(value);
+}
+
+function MappingSnapshot({ snapshot }) {
+  if (!snapshot?.files?.length) return null;
+  return (
+    <div className="space-y-6" data-testid="ingestion-mapping-snapshot">
+      {snapshot.files.map((file) => {
+        const previewCols = (file.column_flows || [])
+          .filter((f) => f.status === "mapped")
+          .map((f) => f.db_field);
+        const identityCols = ["entity_name", "entity", "party", "tcode"].filter(
+          (c) => (file.sample_rows?.[0] || {})[c] !== undefined && !previewCols.includes(c)
+        );
+        const tableCols = [...identityCols, ...previewCols].slice(0, 10);
+        return (
+          <Card key={file.file_type}>
+            <CardHeader
+              eyebrow="Excel → Database"
+              title={`${file.filename || file.file_type} column flow`}
+            />
+            <div className="p-5 space-y-5">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                <KpiTile label="Rows" value={fmtNum(file.row_count)} tone="info" />
+                <KpiTile
+                  label="Coverage"
+                  value={`${file.coverage_pct ?? 0}%`}
+                  tone={file.coverage_pct >= 90 ? "good" : "warn"}
+                />
+                <KpiTile
+                  label="Mapped fields"
+                  value={`${file.mapped_fields}/${file.total_fields}`}
+                  tone="ink"
+                />
+                <KpiTile
+                  label="Unmapped Excel"
+                  value={fmtNum(file.unmapped_excel_columns?.length ?? 0)}
+                  tone={file.unmapped_excel_columns?.length ? "warn" : "good"}
+                />
+              </div>
+
+              <div>
+                <div className="mono text-[10px] uppercase tracking-wider text-muted-foreground mb-2">
+                  Column mapping snapshot
+                </div>
+                <div className="overflow-x-auto border border-border">
+                  <table className="tbl w-full text-sm">
+                    <thead>
+                      <tr>
+                        <th className="text-left">Excel column</th>
+                        <th className="w-10 text-center">→</th>
+                        <th className="text-left">Database field</th>
+                        <th>Status</th>
+                        <th className="text-left">Sample values</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(file.column_flows || []).map((flow) => (
+                        <tr key={`${file.file_type}-${flow.db_field}`}>
+                          <td className="text-left font-medium">
+                            {flow.excel_column || <span className="text-muted-foreground">—</span>}
+                          </td>
+                          <td className="text-center text-muted-foreground">→</td>
+                          <td className="text-left mono text-[11px] font-medium">{flow.db_field}</td>
+                          <td>
+                            {flow.status === "mapped" ? (
+                              <span className="text-good inline-flex items-center gap-1 justify-center">
+                                <CheckCircle2 className="w-3.5 h-3.5" /> Mapped
+                              </span>
+                            ) : (
+                              <span className="text-crit inline-flex items-center gap-1 justify-center">
+                                <XCircle className="w-3.5 h-3.5" /> Missing
+                              </span>
+                            )}
+                          </td>
+                          <td className="text-left text-xs text-muted-foreground mono">
+                            {(flow.sample_values || []).length
+                              ? flow.sample_values.map(formatSampleValue).join(" · ")
+                              : "—"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {file.sample_rows?.length > 0 && (
+                <div>
+                  <div className="mono text-[10px] uppercase tracking-wider text-muted-foreground mb-2">
+                    Data preview — first {file.sample_rows.length} rows as database records
+                  </div>
+                  <div className="overflow-x-auto border border-border">
+                    <table className="tbl w-full text-sm">
+                      <thead>
+                        <tr>
+                          {tableCols.map((col) => (
+                            <th key={col} className="mono text-[10px]">{col}</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {file.sample_rows.map((row, idx) => (
+                          <tr key={idx}>
+                            {tableCols.map((col) => (
+                              <td key={col} className="text-xs">
+                                {formatSampleValue(row[col])}
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {file.unmapped_excel_columns?.length > 0 && (
+                <div className="text-xs text-muted-foreground mono">
+                  Unmapped Excel headers: {file.unmapped_excel_columns.join(", ")}
+                </div>
+              )}
+            </div>
+          </Card>
+        );
+      })}
+    </div>
+  );
+}
+
 function ReviewReport({ report }) {
   if (!report) return null;
   const tone = report.status === "pass" ? "good" : report.status === "warn" ? "warn" : "crit";
+  const detail = report.summary_detail;
+  const checklist = detail?.checklist || [];
+  const fileLines = detail?.files || Object.entries(report.files || {}).map(([ft, meta]) => ({
+    file_type: ft,
+    filename: meta.filename,
+    rows: meta.row_count,
+    coverage_pct: meta.mapping_coverage_pct,
+  }));
+  const findings = (report.issues || []).filter((i) => i.severity !== "info");
+  const infos = (report.issues || []).filter((i) => i.severity === "info");
+
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-4 gap-4">
+    <div className="space-y-6" data-testid="ingestion-review-report">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <KpiTile label="Quality score" value={`${report.overall_score}/100`} tone={tone} />
-        <KpiTile label="Parties" value={fmtNum(report.quality?.total_rows)} tone="info" />
+        <KpiTile
+          label="Rows in scope"
+          value={fmtNum(report.quality?.total_rows ?? report.mapping_snapshot?.total_rows)}
+          tone="info"
+        />
         <KpiTile
           label="DQ formula gate"
-          value={report.dq_gate?.blocked ? `BLOCKED (${report.dq_gate?.critical || 0})` : (report.dq_gate?.gate_status || "-")}
+          value={
+            report.dq_gate?.blocked
+              ? `BLOCKED (${report.dq_gate?.critical || 0})`
+              : (report.dq_gate?.gate_status || (report.quality?.party_source_present === false ? "n/a" : "-"))
+          }
           tone={report.dq_gate?.blocked ? "crit" : report.dq_gate?.critical ? "warn" : "good"}
         />
-        <KpiTile label="Ready to commit" value={report.ready_to_commit ? "Yes" : "No"} tone={report.ready_to_commit ? "good" : "crit"} />
+        <KpiTile
+          label="Ready to commit"
+          value={report.ready_to_commit ? "Yes" : "No"}
+          tone={report.ready_to_commit ? "good" : "crit"}
+        />
       </div>
 
       <Card>
         <CardHeader eyebrow="Summary" title="Validation summary" />
-        <div className="p-5 text-sm text-foreground/80">{report.summary}</div>
+        <div className="p-5 space-y-5">
+          <p className="text-sm text-foreground/90">{report.summary}</p>
+
+          {fileLines.length > 0 && (
+            <div>
+              <div className="mono text-[10px] uppercase tracking-wider text-muted-foreground mb-2">
+                Files in this session
+              </div>
+              <div className="overflow-x-auto border border-border">
+                <table className="tbl w-full text-sm">
+                  <thead>
+                    <tr>
+                      <th className="text-left">File</th>
+                      <th>Type</th>
+                      <th>Rows</th>
+                      <th>Mapping</th>
+                      <th>Role</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {fileLines.map((f) => (
+                      <tr key={f.file_type}>
+                        <td className="text-left font-medium">{f.filename || f.file_type}</td>
+                        <td className="mono text-[11px] uppercase">{f.file_type}</td>
+                        <td>{fmtNum(f.rows)}</td>
+                        <td>{f.coverage_pct ?? 0}%</td>
+                        <td className="mono text-[10px] uppercase text-muted-foreground">
+                          {f.role || "—"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {checklist.length > 0 && (
+            <div>
+              <div className="mono text-[10px] uppercase tracking-wider text-muted-foreground mb-2">
+                Readiness checklist
+              </div>
+              <div className="divide-y divide-border border border-border">
+                {checklist.map((item) => (
+                  <div key={item.id} className="px-4 py-2.5 flex items-start gap-3 text-sm">
+                    {item.ok ? (
+                      <CheckCircle2 className="w-4 h-4 text-good shrink-0 mt-0.5" />
+                    ) : (
+                      <XCircle className="w-4 h-4 text-crit shrink-0 mt-0.5" />
+                    )}
+                    <div className="flex-1">
+                      <div className="font-medium">{item.label}</div>
+                      <div className="text-xs text-muted-foreground mono mt-0.5">{item.detail}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {detail?.notes?.length > 0 && (
+            <ul className="text-xs text-muted-foreground space-y-1 list-disc pl-4">
+              {detail.notes.map((note, i) => (
+                <li key={i}>{note}</li>
+              ))}
+            </ul>
+          )}
+        </div>
         {report.dq_gate?.blocked && (
           <div className="px-5 pb-4 text-sm text-crit border-t border-red-100 bg-red-50/40 py-3">
             Commit is blocked until critical formula identity breaks are fixed in the source Excel
@@ -194,6 +429,8 @@ function ReviewReport({ report }) {
           </div>
         )}
       </Card>
+
+      <MappingSnapshot snapshot={report.mapping_snapshot} />
 
       {report.dq_critical_samples?.length > 0 && (
         <Card>
@@ -209,11 +446,11 @@ function ReviewReport({ report }) {
         </Card>
       )}
 
-      {report.issues?.length > 0 && (
+      {findings.length > 0 && (
         <Card>
-          <CardHeader eyebrow="Issues" title={`${report.issues.length} findings`} />
+          <CardHeader eyebrow="Issues" title={`${findings.length} findings`} />
           <div className="divide-y divide-border">
-            {report.issues.map((issue, i) => (
+            {findings.map((issue, i) => (
               <div key={i} className="px-5 py-3 flex items-start gap-3 text-sm">
                 {issue.severity === "critical" ? (
                   <XCircle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
@@ -224,6 +461,19 @@ function ReviewReport({ report }) {
                   <span className="mono text-[10px] uppercase text-muted-foreground mr-2">{issue.severity}</span>
                   {issue.message}
                 </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      {infos.length > 0 && (
+        <Card>
+          <CardHeader eyebrow="Notes" title={`${infos.length} validation notes`} />
+          <div className="divide-y divide-border">
+            {infos.map((issue, i) => (
+              <div key={i} className="px-5 py-2.5 text-sm text-muted-foreground">
+                {issue.message}
               </div>
             ))}
           </div>
@@ -349,11 +599,16 @@ export default function DataIngestion() {
           filename: r.data.filename,
           row_count: r.data.row_count,
           mapping_coverage_pct: r.data.mapping_coverage_pct,
+          prior_commit_warning: r.data.prior_commit_warning?.message || null,
         },
       }));
-      toast.success(`${file.name} uploaded (${r.data.row_count} rows)`);
+      if (r.data.prior_commit_warning?.message) {
+        toast.warning(r.data.prior_commit_warning.message);
+      } else {
+        toast.success(`${file.name} uploaded (${r.data.row_count} rows)`);
+      }
     } catch (e) {
-      toast.error(e.response?.data?.detail || "Upload failed");
+      toast.error(apiErrorMessage(e, "Upload failed"));
     } finally {
       setUploadingType(null);
     }
@@ -367,7 +622,7 @@ export default function DataIngestion() {
       setMapping(r.data);
       setStep(2);
     } catch (e) {
-      toast.error(e.response?.data?.detail || "Failed to load mapping");
+      toast.error(apiErrorMessage(e, "Failed to load mapping"));
     } finally {
       setLoading(false);
     }
@@ -381,7 +636,7 @@ export default function DataIngestion() {
       setReport(r.data);
       setStep(3);
     } catch (e) {
-      toast.error(e.response?.data?.detail || "Validation failed");
+      toast.error(apiErrorMessage(e, "Validation failed"));
     } finally {
       setLoading(false);
     }
@@ -397,10 +652,7 @@ export default function DataIngestion() {
       toast.success(r.data.message);
     } catch (e) {
       const detail = e.response?.data?.detail;
-      const msg =
-        typeof detail === "object" && detail?.message
-          ? detail.message
-          : detail || "Commit failed";
+      const msg = apiErrorMessage(e, "Commit failed");
       toast.error(msg);
       if (typeof detail === "object" && detail?.code === "dq_gate_blocked") {
         // Refresh validation view with gate context if still on step 3
@@ -430,8 +682,10 @@ export default function DataIngestion() {
     setCommitResult(null);
   };
 
-  const hasPartyFile = uploads.partywise || uploads.ppt;
-  const canProceedUpload = hasPartyFile;
+  const uploadedCount = Object.keys(uploads).length;
+  const hasPartyFile = Boolean(uploads.partywise || uploads.ppt);
+  // Any single staged file can proceed to mapping + review; commit still requires party file + validation.
+  const canProceedUpload = uploadedCount > 0;
 
   if (!schema) return <Loading />;
 
@@ -464,9 +718,13 @@ export default function DataIngestion() {
       {step === 1 && (
         <div className="space-y-6">
           <Card className="p-5">
-            <p className="text-sm text-muted-foreground mb-4">
-              Upload the three Phoenix Mills receivables Excel files. The system will map columns to the database schema,
-              validate data quality, reconcile Main vs Partywise totals, and push to the database on commit.
+            <p className="text-sm text-muted-foreground mb-2">
+              Upload one or more Phoenix Mills receivables Excel files. Files are staged in this session only —
+              nothing is written to the live database until you complete Mapping → Review and click
+              <span className="font-medium text-foreground"> Push to database</span>.
+            </p>
+            <p className="text-xs text-muted-foreground mb-4 mono uppercase tracking-wide">
+              Tip: after any single upload you can review auto-mapping immediately. Commit still needs Partywise.xlsx (or PPT.xlsx).
             </p>
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
               {FILE_SLOTS.map((slot) => (
@@ -480,12 +738,20 @@ export default function DataIngestion() {
               ))}
             </div>
           </Card>
-          <div className="flex justify-end">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="text-xs text-muted-foreground">
+              {uploadedCount === 0
+                ? "Upload at least one Excel file to continue."
+                : hasPartyFile
+                  ? `${uploadedCount} file(s) staged · party source present — mapping & commit path available.`
+                  : `${uploadedCount} file(s) staged · mapping/review available now; add Partywise or PPT before commit.`}
+            </div>
             <button
               type="button"
               disabled={!canProceedUpload || loading}
               onClick={loadMapping}
-              className="flex items-center gap-2 px-5 py-2.5 bg-primary text-primary-foreground text-xs mono uppercase tracking-wider hover:bg-primary disabled:opacity-40"
+              data-testid="ingestion-review-mapping"
+              className="flex items-center gap-2 px-5 py-2.5 bg-primary text-primary-foreground text-xs mono uppercase tracking-wider hover:bg-primary disabled:opacity-40 self-end"
             >
               Review mapping <ArrowRight className="w-4 h-4" />
             </button>
@@ -495,6 +761,12 @@ export default function DataIngestion() {
 
       {step === 2 && (
         <div className="space-y-6">
+          {!hasPartyFile && (
+            <div className="text-sm text-warn bg-amber-50 border border-amber-200 px-4 py-3">
+              Mapping preview for staged file(s). Upload Partywise.xlsx or PPT.xlsx before you can
+              push parties to the database — commit stays blocked until a party source is validated.
+            </div>
+          )}
           <MappingTable mapping={mapping} />
           <div className="flex justify-between">
             <button
@@ -508,6 +780,7 @@ export default function DataIngestion() {
               type="button"
               disabled={loading}
               onClick={runValidation}
+              data-testid="ingestion-generate-review"
               className="flex items-center gap-2 px-5 py-2.5 bg-primary text-primary-foreground text-xs mono uppercase tracking-wider hover:bg-primary disabled:opacity-40"
             >
               Generate review report <ArrowRight className="w-4 h-4" />
@@ -537,8 +810,20 @@ export default function DataIngestion() {
             </button>
           </div>
           {!report?.ready_to_commit && (
-            <div className="text-sm text-crit bg-red-50 border border-red-200 px-4 py-3">
-              Data is not ready to commit. Fix critical mapping issues, DQ formula identity breaks, or upload the required Partywise.xlsx file.
+            <div className="text-sm text-crit bg-red-50 border border-red-200 px-4 py-3 space-y-1">
+              <div>
+                Data is not ready to commit — nothing has been written to the live database yet.
+              </div>
+              <div className="text-xs text-crit/90">
+                Fix critical mapping issues, clear DQ formula identity breaks, and ensure Partywise.xlsx
+                (or PPT.xlsx) is uploaded and validated before Push to database.
+              </div>
+            </div>
+          )}
+          {report?.ready_to_commit && (
+            <div className="text-sm text-good bg-emerald-50 border border-emerald-200 px-4 py-3">
+              Validation passed. Click <strong>Push to database</strong> to write staged parties into the live store.
+              Until then, Excel rows remain session-only.
             </div>
           )}
         </div>

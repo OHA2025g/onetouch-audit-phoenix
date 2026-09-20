@@ -192,12 +192,28 @@ def apply_agent_resume(store: Dict[str, Any], payload: Dict[str, Any] | None = N
     }
 
 
+def apply_ia_dr_reminder_noop(store: Dict[str, Any], payload: Dict[str, Any] | None = None) -> Dict[str, Any]:
+    """IA DR reminders run async in outbox_worker_loop; sync handler is a no-op safety net."""
+    return {"skipped": True, "reason": "async_worker_owns_ia_dr_reminder", "job_type": "ia_dr_reminder"}
+
+
+def apply_obs_closure_reminder_noop(store: Dict[str, Any], payload: Dict[str, Any] | None = None) -> Dict[str, Any]:
+    """Observation closure reminders run async in outbox_worker_loop; sync handler is a no-op."""
+    return {
+        "skipped": True,
+        "reason": "async_worker_owns_obs_closure_reminder",
+        "job_type": "obs_closure_reminder",
+    }
+
+
 def default_handlers() -> Dict[str, Any]:
     from workflow_outbox import (
         JOB_AGENT_APPROVAL_TIMEOUT,
         JOB_AGENT_RESUME,
         JOB_PTP_MONITOR,
         JOB_SLA_MONITOR,
+        JOB_IA_DR_REMINDER,
+        JOB_OBS_CLOSURE_REMINDER,
     )
 
     return {
@@ -205,4 +221,6 @@ def default_handlers() -> Dict[str, Any]:
         JOB_PTP_MONITOR: apply_ptp_monitor,
         JOB_AGENT_APPROVAL_TIMEOUT: apply_agent_approval_timeout,
         JOB_AGENT_RESUME: apply_agent_resume,
+        JOB_IA_DR_REMINDER: apply_ia_dr_reminder_noop,
+        JOB_OBS_CLOSURE_REMINDER: apply_obs_closure_reminder_noop,
     }

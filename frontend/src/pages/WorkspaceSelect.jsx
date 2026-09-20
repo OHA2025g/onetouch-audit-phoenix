@@ -1,6 +1,6 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
-import { GitBranch, FileText, Sparkles } from "lucide-react";
+import { GitBranch, FileText, Sparkles, Upload, Wrench } from "lucide-react";
 import { useAuth } from "../lib/auth";
 import { setStoredWorkspace } from "../components/nav-config";
 
@@ -48,6 +48,40 @@ const WORKSPACES = [
     },
     Icon: ReportingIcon,
   },
+  {
+    id: "data",
+    title: "Data Upload & Agentic Mapping",
+    description:
+      "Upload ageing packs, map Excel columns to the assurance schema, clear DQ findings, and validate entity and party masters before the book goes live.",
+    tags: ["Ingestion", "Mapping", "DQ"],
+    cta: "Open Data Mapping →",
+    path: "/data",
+    accent: {
+      border: "border-t-info",
+      blob: "bg-info/10",
+      iconRing: "border-info/25 bg-info/5",
+      icon: "text-info",
+      button: "bg-info text-white hover:brightness-110",
+    },
+    Icon: Upload,
+  },
+  {
+    id: "operations",
+    title: "Operational Work",
+    description:
+      "Run day-to-day remediation — own tasks, collection queues, SLAs, escalations, approvals, and evidence chase lists for the live portfolio.",
+    tags: ["Tasks", "Collections", "SLA"],
+    cta: "Open Operational Work →",
+    path: "/operations",
+    accent: {
+      border: "border-t-warn",
+      blob: "bg-warn/10",
+      iconRing: "border-warn/25 bg-warn/5",
+      icon: "text-warn",
+      button: "bg-warn text-white hover:brightness-110",
+    },
+    Icon: Wrench,
+  },
 ];
 
 function firstName(user) {
@@ -66,26 +100,34 @@ export default function WorkspaceSelect() {
   };
 
   return (
-    <div className="min-h-screen bg-app flex flex-col" data-testid="workspace-select">
-      <div className="flex-1 flex flex-col justify-center px-6 py-12 md:px-12 lg:px-16">
-        <div className="max-w-5xl mx-auto w-full fade-up">
-          <div className="font-serif-display text-xl text-ink mb-6">OneTouch</div>
-          <div className="inline-flex items-center gap-2 border border-border bg-card/90 px-2.5 py-1 mb-6">
-            <span className="inline-block w-1.5 h-1.5 bg-accent rounded-full pulse-dot" />
-            <span className="mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
-              Post-login workspace
-            </span>
-          </div>
+    <div
+      className="h-[100dvh] max-h-[100dvh] bg-app flex flex-col overflow-hidden"
+      data-testid="workspace-select"
+    >
+      <div className="flex-1 min-h-0 flex flex-col px-5 py-5 md:px-10 md:py-6 lg:px-12">
+        <div className="max-w-6xl mx-auto w-full flex-1 min-h-0 flex flex-col fade-up">
+          {/* Compact header — keeps vertical room for the 2×2 card grid */}
+          <header className="shrink-0 mb-4 md:mb-5">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 mb-3">
+              <div className="font-serif-display text-xl text-ink leading-none">OneTouch</div>
+              <div className="inline-flex items-center gap-2 border border-border bg-card/90 px-2.5 py-1">
+                <span className="inline-block w-1.5 h-1.5 bg-accent rounded-full pulse-dot" />
+                <span className="mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+                  Post-login workspace
+                </span>
+              </div>
+            </div>
+            <h1 className="font-serif-display text-3xl md:text-[40px] tracking-tight text-ink leading-none">
+              Welcome back, {firstName(user)}
+            </h1>
+            <p className="mt-2 text-muted-foreground text-sm md:text-[15px] leading-snug max-w-2xl">
+              Choose the workspace you want to open — automate controls, report to the board, upload
+              and map source data, or run day-to-day operational work.
+            </p>
+          </header>
 
-          <h1 className="font-serif-display text-4xl md:text-[48px] tracking-tight text-ink leading-tight">
-            Welcome back, {firstName(user)}
-          </h1>
-          <p className="mt-3 text-muted-foreground text-[15px] leading-relaxed max-w-2xl">
-            Choose the workspace you want to open. Start with agentic audit execution or move
-            directly into AI-generated reporting and board-ready narratives.
-          </p>
-
-          <div className="mt-10 grid grid-cols-1 md:grid-cols-2 gap-5">
+          {/* Equal-size 2×2 grid fills remaining viewport height */}
+          <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-2 grid-rows-4 md:grid-rows-2 gap-4 md:gap-5 overflow-y-auto md:overflow-hidden">
             {WORKSPACES.map((ws) => (
               <WorkspaceCard key={ws.id} workspace={ws} onOpen={() => openWorkspace(ws)} />
             ))}
@@ -93,14 +135,14 @@ export default function WorkspaceSelect() {
         </div>
       </div>
 
-      <div className="px-6 md:px-12 lg:px-16 pb-6 flex items-center justify-between gap-4">
+      <footer className="shrink-0 px-5 md:px-10 lg:px-12 py-2.5 flex items-center justify-between gap-4 border-t border-border/70">
         <span className="mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
           OneTouch Audit AI · Workspace selector
         </span>
         <span className="mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground hidden sm:inline">
           No left navigation on this screen
         </span>
-      </div>
+      </footer>
     </div>
   );
 }
@@ -113,23 +155,27 @@ function WorkspaceCard({ workspace, onOpen }) {
       type="button"
       data-testid={`workspace-card-${workspace.id}`}
       onClick={onOpen}
-      className={`group relative text-left bg-card border border-border border-t-[3px] ${accent.border} p-7 overflow-hidden card-lift focus-visible:outline-none`}
+      className={`group relative text-left bg-card border border-border border-t-[3px] ${accent.border} p-5 md:p-6 overflow-hidden card-lift focus-visible:outline-none h-full min-h-0 flex flex-col`}
     >
       <div
-        className={`pointer-events-none absolute -top-8 -right-8 w-36 h-36 rounded-full ${accent.blob}`}
+        className={`pointer-events-none absolute -top-8 -right-8 w-32 h-32 rounded-full ${accent.blob}`}
         aria-hidden
       />
 
-      <div className={`relative w-14 h-14 border ${accent.iconRing} flex items-center justify-center mb-6`}>
+      <div className={`relative w-12 h-12 border ${accent.iconRing} flex items-center justify-center mb-4 shrink-0`}>
         <Icon className={`w-6 h-6 ${accent.icon}`} strokeWidth={1.75} />
       </div>
 
-      <h2 className="relative text-xl font-semibold tracking-tight text-ink">{title}</h2>
-      <p className="relative mt-3 text-sm text-muted-foreground leading-relaxed min-h-[4.5rem]">
+      <h2 className="relative text-lg md:text-xl font-semibold tracking-tight text-ink leading-snug shrink-0">
+        {title}
+      </h2>
+
+      {/* Fixed description band so all four cards stay the same height */}
+      <p className="relative mt-2 text-sm text-muted-foreground leading-relaxed line-clamp-3 min-h-[3.75rem] shrink-0">
         {description}
       </p>
 
-      <div className="relative mt-5 flex flex-wrap gap-2">
+      <div className="relative mt-3 flex flex-wrap gap-2 shrink-0">
         {tags.map((tag) => (
           <span
             key={tag}
@@ -140,8 +186,10 @@ function WorkspaceCard({ workspace, onOpen }) {
         ))}
       </div>
 
+      <div className="relative flex-1 min-h-2" aria-hidden />
+
       <div
-        className={`relative mt-8 w-full py-3 px-4 mono text-[12px] tracking-wide transition-all ${accent.button}`}
+        className={`relative mt-3 w-full py-3 px-4 mono text-[12px] tracking-wide transition-all shrink-0 ${accent.button}`}
       >
         {cta}
       </div>
