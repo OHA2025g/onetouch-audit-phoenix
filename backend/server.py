@@ -88,6 +88,7 @@ from audit_observation_services import (
     get_manual_key_metrics as aor_get_manual_key_metrics,
     save_manual_key_metrics as aor_save_manual_key_metrics,
     apply_key_metrics_to_report as aor_apply_key_metrics_to_report,
+    recompute_key_metrics_score as aor_recompute_key_metrics_score,
     get_manual_overall_analysis as aor_get_manual_overall_analysis,
     save_manual_overall_analysis as aor_save_manual_overall_analysis,
     apply_overall_analysis_to_report as aor_apply_overall_analysis_to_report,
@@ -116,6 +117,55 @@ from observation_closure_services import (
     send_scheduled_observation_closure_reminders as obs_send_scheduled_closure_reminders,
     list_observation_closure_reminders as obs_list_closure_reminders,
     build_closure_tracker_summary as obs_build_closure_tracker,
+)
+from atr_services import (
+    list_packs as atr_list_packs,
+    get_pack as atr_get_pack,
+    import_atr_bytes as atr_import_bytes,
+    ensure_sample_atr_pack as atr_ensure_sample,
+    update_atr_item as atr_update_item,
+    roll_forward_pack as atr_roll_forward,
+    build_atr_dashboard as atr_build_dashboard,
+    compute_pack_score as atr_compute_pack_score,
+    send_scheduled_atr_reminders as atr_send_scheduled_reminders,
+    list_atr_reminders as atr_list_reminders,
+    SAMPLE_ATR_FILENAME,
+)
+from unique_observation_services import (
+    list_packs as uo_list_packs,
+    get_pack as uo_get_pack,
+    import_unique_bytes as uo_import_bytes,
+    ensure_sample_unique_pack as uo_ensure_sample,
+    update_unique_item as uo_update_item,
+    validate_pack_items as uo_validate_items,
+    promote_from_aor as uo_promote_from_aor,
+    build_unique_dashboard as uo_build_dashboard,
+    drill_unique_items as uo_drill,
+    build_unique_template_xlsx as uo_build_template,
+    list_theme_catalog as uo_theme_catalog,
+    SAMPLE_UNIQUE_FILENAME,
+)
+from analytical_dataset_services import (
+    list_dataset_packs as ads_list_packs,
+    get_dataset_pack as ads_get_pack,
+    import_dataset_bytes as ads_import_bytes,
+    ensure_sample_open_exposure as ads_ensure_sample,
+    build_dataset_dashboard as ads_build_dashboard,
+    variance_open_exposure as ads_variance,
+    list_dataset_schemas as ads_list_schemas,
+    build_dataset_template_xlsx as ads_build_template,
+    DATASET_TYPES,
+)
+from presentation_services import (
+    list_slide_catalog as pres_list_catalog,
+    compose_presentation as pres_compose,
+    get_presentation_run as pres_get_run,
+    build_presentation_pdf_bytes as pres_build_pdf,
+    build_presentation_pptx_bytes as pres_build_pptx,
+)
+from entity_unit_config import (
+    load_entity_unit_config as euc_load,
+    save_entity_unit_config as euc_save,
 )
 from kpi_drilldown import VALID_KPI_KEYS, build_kpi_drilldown
 from heatmap_drilldown import build_heatmap_drilldown
@@ -242,6 +292,7 @@ from workflow_outbox import (
     JOB_SLA_MONITOR,
     JOB_IA_DR_REMINDER,
     JOB_OBS_CLOSURE_REMINDER,
+    JOB_ATR_REMINDER,
     drain_outbox,
     enqueue_and_process,
     enqueue_job,
@@ -254,6 +305,7 @@ from workflow_outbox import (
     sla_schedule_seconds,
     ia_dr_reminder_schedule_seconds,
     obs_closure_reminder_schedule_seconds,
+    atr_reminder_schedule_seconds,
 )
 from workflow_handlers import default_handlers
 from observability import current_trace_context, observability_status, setup_observability
@@ -481,19 +533,21 @@ async def load_phase2_from_mongo() -> None:
 
 
 async def outbox_worker_loop() -> None:
-    """Poll Mongo outbox; enqueue scheduled SLA/PTP/IA-DR/obs-closure ticks; drain pending jobs."""
+    """Poll Mongo outbox; enqueue scheduled SLA/PTP/IA-DR/obs-closure/ATR ticks; drain pending jobs."""
     poll = poll_interval_seconds()
     sla_every = sla_schedule_seconds()
     ptp_every = ptp_schedule_seconds()
     ia_dr_every = ia_dr_reminder_schedule_seconds()
     obs_closure_every = obs_closure_reminder_schedule_seconds()
+    atr_every = atr_reminder_schedule_seconds()
     logging.info(
-        "Outbox worker started (poll=%ss sla=%ss ptp=%ss ia_dr=%ss obs_closure=%ss)",
+        "Outbox worker started (poll=%ss sla=%ss ptp=%ss ia_dr=%ss obs_closure=%ss atr=%ss)",
         poll,
         sla_every,
         ptp_every,
         ia_dr_every,
         obs_closure_every,
+        atr_every,
     )
     try:
         await ensure_outbox_indexes(db)
@@ -573,6 +627,38 @@ async def outbox_worker_loop() -> None:
                         {"$set": {
                             "status": "failed",
                             "last_error": "obs_closure_reminder_failed",
+                            "updated_at": datetime.now(timezone.utc),
+                        }},
+                    )
+            # Automated ATR overdue / near-due reminders
+            enq_atr = await enqueue_job(
+                db,
+                job_type=JOB_ATR_REMINDER,
+                dedupe_key=schedule_dedupe_key(JOB_ATR_REMINDER, atr_every),
+                payload={"actor": "scheduler", "source": "schedule"},
+            )
+            if enq_atr.get("created"):
+                try:
+                    result = await atr_send_scheduled_reminders(
+                        db, STORE, source="schedule", actor={"email": "scheduler"},
+                    )
+                    await db.workflow_outbox.update_one(
+                        {"job_id": enq_atr["job"]["job_id"]},
+                        {"$set": {
+                            "status": "completed",
+                            "result": result or {"status": "noop"},
+                            "updated_at": datetime.now(timezone.utc),
+                        }},
+                    )
+                    if result and result.get("sent_count"):
+                        schedule_persist_phase2()
+                except Exception:
+                    logging.exception("Scheduled ATR reminder failed")
+                    await db.workflow_outbox.update_one(
+                        {"job_id": enq_atr["job"]["job_id"]},
+                        {"$set": {
+                            "status": "failed",
+                            "last_error": "atr_reminder_failed",
                             "updated_at": datetime.now(timezone.utc),
                         }},
                     )
@@ -5805,6 +5891,513 @@ async def ia_scope_list_data_requirement_reminders(
     }
 
 
+# ---------------- ATR — Action Taken Report (Agentic AI Reporting) ----------------
+class AtrItemPatch(BaseModel):
+    person_responsible: Optional[str] = None
+    owner_email: Optional[str] = None
+    target_date: Optional[str] = None
+    revised_target_date: Optional[str] = None
+    implementation_due: Optional[str] = None
+    owner_status: Optional[str] = None
+    auditor_status: Optional[str] = None
+    auditor_remarks: Optional[str] = None
+    non_closure_reason: Optional[str] = None
+    management_response: Optional[str] = None
+    classification: Optional[str] = None
+
+
+class AtrRollForwardRequest(BaseModel):
+    target_period: Optional[str] = None
+
+
+@api.get("/atr/dashboard")
+async def atr_dashboard(pack_id: Optional[str] = None, user=Depends(current_user)):
+    return await atr_build_dashboard(db, pack_id=pack_id)
+
+
+@api.get("/atr/packs")
+async def atr_packs_list(limit: int = 50, user=Depends(current_user)):
+    return {"items": await atr_list_packs(db, limit=min(limit, 100))}
+
+
+@api.post("/atr/ensure-sample")
+async def atr_ensure_sample_endpoint(user=Depends(current_user)):
+    require_write(user)
+    try:
+        return await atr_ensure_sample(db, user)
+    except FileNotFoundError as e:
+        raise HTTPException(404, str(e))
+    except Exception as e:
+        logging.exception("ATR sample seed failed")
+        raise HTTPException(500, str(e))
+
+
+@api.post("/atr/upload")
+async def atr_upload(
+    file: UploadFile = File(...),
+    entity: Optional[str] = None,
+    period: Optional[str] = None,
+    user=Depends(current_user),
+):
+    require_write(user)
+    content = await file.read()
+    if not content:
+        raise HTTPException(400, "Empty file")
+    try:
+        return await atr_import_bytes(
+            db,
+            content=content,
+            filename=file.filename or SAMPLE_ATR_FILENAME,
+            user=user,
+            entity_override=entity,
+            period_override=period,
+        )
+    except Exception as e:
+        logging.exception("ATR upload failed")
+        raise HTTPException(400, f"Could not parse ATR workbook: {e}")
+
+
+@api.get("/atr/reminders")
+async def atr_reminders_list(limit: int = 50, user=Depends(current_user)):
+    return {"reminders": await atr_list_reminders(db, limit=min(limit, 100))}
+
+
+@api.post("/atr/reminders/run")
+async def atr_reminders_run(user=Depends(current_user)):
+    require_write(user)
+    result = await atr_send_scheduled_reminders(db, STORE, source="manual", actor=user)
+    if result.get("sent_count"):
+        schedule_persist_phase2()
+    return result
+
+
+@api.get("/atr/packs/{pack_id}")
+async def atr_pack_get(pack_id: str, user=Depends(current_user)):
+    doc = await atr_get_pack(db, pack_id)
+    if not doc:
+        raise HTTPException(404, "ATR pack not found")
+    return doc
+
+
+@api.patch("/atr/packs/{pack_id}/items/{item_id}")
+async def atr_pack_patch_item(
+    pack_id: str,
+    item_id: str,
+    body: AtrItemPatch,
+    user=Depends(current_user),
+):
+    require_write(user)
+    patch = body.model_dump(exclude_unset=True)
+    try:
+        return await atr_update_item(
+            db, pack_id=pack_id, item_id=item_id, patch=patch, user=user,
+        )
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.post("/atr/packs/{pack_id}/roll-forward")
+async def atr_pack_roll_forward(
+    pack_id: str,
+    body: AtrRollForwardRequest = AtrRollForwardRequest(),
+    user=Depends(current_user),
+):
+    require_write(user)
+    try:
+        return await atr_roll_forward(
+            db,
+            pack_id=pack_id,
+            user=user,
+            target_period=body.target_period,
+        )
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.post("/atr/packs/{pack_id}/recompute-score")
+async def atr_pack_recompute_score(pack_id: str, user=Depends(current_user)):
+    require_write(user)
+    try:
+        return await atr_compute_pack_score(db, pack_id=pack_id)
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+# ---------------- Unique Observations (Sample 7 consolidation) ----------------
+class UniqueItemPatch(BaseModel):
+    qtr: Optional[str] = None
+    entity: Optional[str] = None
+    unit: Optional[str] = None
+    area: Optional[str] = None
+    title: Optional[str] = None
+    rating: Optional[str] = None
+    unique_theme: Optional[str] = None
+    observation_text: Optional[str] = None
+    implication: Optional[str] = None
+    root_cause_theme: Optional[str] = None
+    corrective_action: Optional[str] = None
+    current_status: Optional[str] = None
+    target_closure_date: Optional[str] = None
+    owner: Optional[str] = None
+    validation_status: Optional[str] = None
+    mgmt_focus: Optional[bool] = None
+
+
+class UniqueValidateRequest(BaseModel):
+    item_ids: Optional[List[str]] = None
+    validation_status: str = "confirmed"
+
+
+class UniquePromoteRequest(BaseModel):
+    report_id: str
+    observation_ids: List[str]
+    unique_theme: str
+    pack_id: Optional[str] = None
+
+
+class PresentationComposeRequest(BaseModel):
+    pack_type: str = "audit_committee"
+    slide_ids: Optional[List[str]] = None
+    unique_pack_id: Optional[str] = None
+    period: Optional[str] = None
+    unit: Optional[str] = None
+    entity: Optional[str] = None
+    area: Optional[str] = None
+    rating: Optional[str] = None
+    themes: Optional[List[str]] = None
+    max_detail_themes: int = 5
+
+
+@api.get("/unique-observations/dashboard")
+async def unique_observations_dashboard(
+    pack_id: Optional[str] = None,
+    period: Optional[str] = None,
+    unit: Optional[str] = None,
+    entity: Optional[str] = None,
+    user=Depends(current_user),
+):
+    return await uo_build_dashboard(db, pack_id=pack_id, period=period, unit=unit, entity=entity)
+
+
+@api.get("/unique-observations/drill")
+async def unique_observations_drill(
+    pack_id: Optional[str] = None,
+    theme: Optional[str] = None,
+    unit: Optional[str] = None,
+    entity: Optional[str] = None,
+    area: Optional[str] = None,
+    rating: Optional[str] = None,
+    limit: int = 200,
+    user=Depends(current_user),
+):
+    return await uo_drill(
+        db, pack_id=pack_id, theme=theme, unit=unit, entity=entity,
+        area=area, rating=rating, limit=min(limit, 500),
+    )
+
+
+@api.get("/unique-observations/themes")
+async def unique_observations_themes(pack_id: Optional[str] = None, user=Depends(current_user)):
+    return {"themes": await uo_theme_catalog(db, pack_id=pack_id)}
+
+
+@api.get("/unique-observations/packs")
+async def unique_observations_packs(limit: int = 50, user=Depends(current_user)):
+    return {"items": await uo_list_packs(db, limit=min(limit, 100))}
+
+
+@api.post("/unique-observations/ensure-sample")
+async def unique_observations_ensure_sample(user=Depends(current_user)):
+    require_write(user)
+    try:
+        return await uo_ensure_sample(db, user)
+    except FileNotFoundError as e:
+        raise HTTPException(404, str(e))
+    except Exception as e:
+        logging.exception("Unique sample seed failed")
+        raise HTTPException(500, str(e))
+
+
+@api.post("/unique-observations/upload")
+async def unique_observations_upload(
+    file: UploadFile = File(...),
+    period: Optional[str] = None,
+    user=Depends(current_user),
+):
+    require_write(user)
+    content = await file.read()
+    if not content:
+        raise HTTPException(400, "Empty file")
+    try:
+        return await uo_import_bytes(
+            db, content=content, filename=file.filename or "unique.xlsx", user=user, period_override=period,
+        )
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except Exception as e:
+        logging.exception("Unique upload failed")
+        raise HTTPException(500, str(e))
+
+
+@api.get("/unique-observations/template.xlsx")
+async def unique_observations_template(user=Depends(current_user)):
+    data = uo_build_template([])
+    return Response(
+        content=data,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": "attachment; filename=unique-observations-template.xlsx"},
+    )
+
+
+@api.get("/unique-observations/packs/{pack_id}")
+async def unique_observations_pack_get(pack_id: str, user=Depends(current_user)):
+    doc = await uo_get_pack(db, pack_id)
+    if not doc:
+        raise HTTPException(404, "Unique observation pack not found")
+    return doc
+
+
+@api.get("/unique-observations/packs/{pack_id}/export.xlsx")
+async def unique_observations_pack_export(pack_id: str, user=Depends(current_user)):
+    doc = await uo_get_pack(db, pack_id)
+    if not doc:
+        raise HTTPException(404, "Unique observation pack not found")
+    data = uo_build_template(doc.get("items") or [])
+    name = f"unique-observations-{(doc.get('period') or pack_id)}.xlsx"
+    return Response(
+        content=data,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename={name}"},
+    )
+
+
+@api.patch("/unique-observations/packs/{pack_id}/items/{item_id}")
+async def unique_observations_patch_item(
+    pack_id: str,
+    item_id: str,
+    body: UniqueItemPatch,
+    user=Depends(current_user),
+):
+    require_write(user)
+    patch = {k: v for k, v in body.model_dump().items() if v is not None}
+    try:
+        return await uo_update_item(db, pack_id=pack_id, item_id=item_id, patch=patch, user=user)
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.post("/unique-observations/packs/{pack_id}/validate")
+async def unique_observations_validate(
+    pack_id: str,
+    body: UniqueValidateRequest,
+    user=Depends(current_user),
+):
+    require_write(user)
+    try:
+        return await uo_validate_items(
+            db, pack_id=pack_id, item_ids=body.item_ids,
+            validation_status=body.validation_status, user=user,
+        )
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.post("/unique-observations/promote-from-aor")
+async def unique_observations_promote(body: UniquePromoteRequest, user=Depends(current_user)):
+    require_write(user)
+    try:
+        return await uo_promote_from_aor(
+            db,
+            report_id=body.report_id,
+            observation_ids=body.observation_ids,
+            unique_theme=body.unique_theme,
+            user=user,
+            pack_id=body.pack_id,
+        )
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+# ---------------- Analytical datasets (Sample 8 Open Exposure, …) ----------------
+@api.get("/analytical-datasets/types")
+async def analytical_datasets_types(user=Depends(current_user)):
+    return {"types": list(DATASET_TYPES), "schemas": ads_list_schemas()}
+
+
+@api.get("/analytical-datasets/template.xlsx")
+async def analytical_datasets_template(dataset_type: str = "custom", user=Depends(current_user)):
+    dtype = (dataset_type or "custom").lower()
+    if dtype not in DATASET_TYPES:
+        raise HTTPException(400, f"Unknown dataset_type: {dataset_type}")
+    data = ads_build_template(dtype)
+    return Response(
+        content=data,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename=dataset-template-{dtype}.xlsx"},
+    )
+
+
+@api.get("/analytical-datasets/dashboard")
+async def analytical_datasets_dashboard(dataset_type: str = "open_exposure", user=Depends(current_user)):
+    return await ads_build_dashboard(db, dataset_type=dataset_type)
+
+
+@api.get("/analytical-datasets/packs")
+async def analytical_datasets_packs(
+    dataset_type: Optional[str] = None,
+    limit: int = 50,
+    user=Depends(current_user),
+):
+    return {"items": await ads_list_packs(db, dataset_type=dataset_type, limit=min(limit, 100))}
+
+
+@api.post("/analytical-datasets/ensure-sample")
+async def analytical_datasets_ensure_sample(user=Depends(current_user)):
+    require_write(user)
+    try:
+        return await ads_ensure_sample(db, user)
+    except FileNotFoundError as e:
+        raise HTTPException(404, str(e))
+    except Exception as e:
+        logging.exception("Open Exposure sample seed failed")
+        raise HTTPException(500, str(e))
+
+
+@api.post("/analytical-datasets/upload")
+async def analytical_datasets_upload(
+    file: UploadFile = File(...),
+    dataset_type: str = "open_exposure",
+    period: Optional[str] = None,
+    as_of_date: Optional[str] = None,
+    user=Depends(current_user),
+):
+    require_write(user)
+    content = await file.read()
+    if not content:
+        raise HTTPException(400, "Empty file")
+    try:
+        return await ads_import_bytes(
+            db, content=content, filename=file.filename or "dataset.xlsx", user=user,
+            dataset_type=dataset_type, period=period, as_of_date=as_of_date,
+        )
+    except Exception as e:
+        logging.exception("Analytical dataset upload failed")
+        raise HTTPException(500, str(e))
+
+
+@api.get("/analytical-datasets/packs/{pack_id}")
+async def analytical_datasets_pack_get(pack_id: str, user=Depends(current_user)):
+    doc = await ads_get_pack(db, pack_id)
+    if not doc:
+        raise HTTPException(404, "Dataset pack not found")
+    return doc
+
+
+@api.get("/analytical-datasets/variance")
+async def analytical_datasets_variance(
+    pack_a: str,
+    pack_b: str,
+    user=Depends(current_user),
+):
+    try:
+        return await ads_variance(db, pack_a_id=pack_a, pack_b_id=pack_b)
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+# ---------------- Presentation composer ----------------
+@api.get("/presentations/catalog")
+async def presentations_catalog(pack_type: Optional[str] = None, user=Depends(current_user)):
+    return {"slides": pres_list_catalog(pack_type), "pack_types": ["audit_committee", "management_review", "internal_audit"]}
+
+
+@api.post("/presentations/compose")
+async def presentations_compose(body: PresentationComposeRequest, user=Depends(current_user)):
+    require_write(user)
+    try:
+        return await pres_compose(
+            db,
+            user=user,
+            pack_type=body.pack_type,
+            slide_ids=body.slide_ids,
+            unique_pack_id=body.unique_pack_id,
+            period=body.period,
+            unit=body.unit,
+            entity=body.entity,
+            area=body.area,
+            rating=body.rating,
+            themes=body.themes,
+            max_detail_themes=body.max_detail_themes,
+        )
+    except Exception as e:
+        logging.exception("Presentation compose failed")
+        raise HTTPException(500, str(e))
+
+
+@api.get("/presentations/runs/{run_id}")
+async def presentations_run_get(run_id: str, user=Depends(current_user)):
+    doc = await pres_get_run(db, run_id)
+    if not doc:
+        raise HTTPException(404, "Presentation run not found")
+    return doc
+
+
+@api.get("/presentations/runs/{run_id}/export.pdf")
+async def presentations_run_pdf(run_id: str, user=Depends(current_user)):
+    doc = await pres_get_run(db, run_id)
+    if not doc:
+        raise HTTPException(404, "Presentation run not found")
+    try:
+        data = pres_build_pdf(doc)
+    except Exception as e:
+        logging.exception("Presentation PDF failed")
+        raise HTTPException(500, str(e))
+    return Response(
+        content=data,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"attachment; filename=presentation-{run_id}.pdf"},
+    )
+
+
+@api.get("/presentations/runs/{run_id}/export.pptx")
+async def presentations_run_pptx(run_id: str, user=Depends(current_user)):
+    doc = await pres_get_run(db, run_id)
+    if not doc:
+        raise HTTPException(404, "Presentation run not found")
+    try:
+        data = pres_build_pptx(doc)
+    except Exception as e:
+        logging.exception("Presentation PPTX failed")
+        raise HTTPException(500, str(e))
+    return Response(
+        content=data,
+        media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        headers={"Content-Disposition": f"attachment; filename=presentation-{run_id}.pptx"},
+    )
+
+
+class EntityUnitMapPut(BaseModel):
+    version: Optional[int] = None
+    mappings: List[Dict[str, Any]]
+
+
+@api.get("/config/entity-unit-map")
+async def entity_unit_map_get(user=Depends(current_user)):
+    return euc_load()
+
+
+@api.put("/config/entity-unit-map")
+async def entity_unit_map_put(body: EntityUnitMapPut, user=Depends(current_user)):
+    require_write(user)
+    try:
+        return euc_save(body.model_dump())
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except Exception as e:
+        logging.exception("Entity-unit config save failed")
+        raise HTTPException(500, str(e))
+
+
 # ---------------- Audit Observation Management (Operational Work) ----------------
 class AuditObservationPatch(BaseModel):
     title: Optional[str] = None
@@ -5830,6 +6423,9 @@ class AuditObservationPatch(BaseModel):
     workflow_status: Optional[str] = None
     status: Optional[str] = None
     action_plan_status: Optional[str] = None
+    unique_theme: Optional[str] = None
+    is_unique_candidate: Optional[bool] = None
+    unique_pack_item_id: Optional[str] = None
     change_note: Optional[str] = ""
 
 
@@ -5856,6 +6452,9 @@ class AuditObservationCreateRequest(BaseModel):
     workflow_status: Optional[str] = "draft"
     status: Optional[str] = None
     action_plan_status: Optional[str] = None
+    unique_theme: Optional[str] = None
+    is_unique_candidate: Optional[bool] = None
+    unique_pack_item_id: Optional[str] = None
 
 
 class AuditObservationFinalizeRequest(BaseModel):
@@ -5989,12 +6588,22 @@ class AuditKeyMetricsFields(BaseModel):
     slide_no: Optional[int] = 10
     note: Optional[str] = ""
     rows: Optional[List[AuditKeyMetricsRow]] = None
+    score_source: Optional[str] = None
+    score_computed_at: Optional[str] = None
+    score_overridden_at: Optional[str] = None
+    score_breakdown: Optional[Dict[str, Any]] = None
+    score_process: Optional[float] = None
+    score_action: Optional[float] = None
+    score_total: Optional[float] = None
+    score_tier: Optional[str] = None
 
 
 class AuditKeyMetricsSaveRequest(BaseModel):
     key_metrics_fields: AuditKeyMetricsFields
     auditor: Optional[str] = "N.A. Shah Associates LLP"
     target_report_id: Optional[str] = None
+    report_id: Optional[str] = None
+    mark_manual: Optional[bool] = True
 
 
 class AuditOverallAnalysisRow(BaseModel):
@@ -6386,6 +6995,15 @@ async def audit_observations_save_manual_key_metrics(
                 user=user,
             )
         return await aor_save_manual_key_metrics(db, payload=payload, user=user)
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.post("/audit-observations/{report_id}/key-metrics/recompute")
+async def audit_observations_recompute_key_metrics(report_id: str, user=Depends(current_user)):
+    require_write(user)
+    try:
+        return await aor_recompute_key_metrics_score(db, report_id=report_id, user=user, force=True)
     except ValueError as e:
         raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
 

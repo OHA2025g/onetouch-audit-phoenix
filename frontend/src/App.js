@@ -70,6 +70,7 @@ import AuditPack from "@/pages/AuditPack";
 
 // Config
 import EntityMaster from "@/pages/EntityMaster";
+import EntityUnitConfig from "@/pages/EntityUnitConfig";
 import PartyMaster from "@/pages/PartyMaster";
 import Hierarchy from "@/pages/Hierarchy";
 import SlaRules from "@/pages/SlaRules";
@@ -80,6 +81,11 @@ import AuditTrail from "@/pages/AuditTrail";
 import DataIngestion from "@/pages/DataIngestion";
 import IaScopeIngestion from "@/pages/IaScopeIngestion";
 import IaScopeDataRequirement from "@/pages/IaScopeDataRequirement";
+import AtrTracker from "@/pages/AtrTracker";
+import UniqueObservations from "@/pages/UniqueObservations";
+import UniqueAnalytics from "@/pages/UniqueAnalytics";
+import PresentationComposer from "@/pages/PresentationComposer";
+import AnalyticalDatasets from "@/pages/AnalyticalDatasets";
 import AuditObservationManagement from "@/pages/AuditObservationManagement";
 import NewAuditReport from "@/pages/NewAuditReport";
 import NewAuditReportBackground from "@/pages/NewAuditReportBackground";
@@ -141,6 +147,11 @@ export default function App() {
             <Route path="/operations/new-audit-report/observation" element={<NewAuditObservation/>}/>
             <Route path="/operations/new-observation" element={<Navigate to="/operations/new-audit-report/observation" replace/>}/>
             <Route path="/reporting/ia-scope-data-requirement" element={<IaScopeDataRequirement/>}/>
+            <Route path="/reporting/atr" element={<AtrTracker/>}/>
+            <Route path="/reporting/unique-observations" element={<UniqueObservations/>}/>
+            <Route path="/reporting/unique-analytics" element={<UniqueAnalytics/>}/>
+            <Route path="/reporting/presentations" element={<PresentationComposer/>}/>
+            <Route path="/reporting/datasets" element={<AnalyticalDatasets/>}/>
             <Route path="/cfo" element={<CfoCockpit/>}/>
             <Route path="/cfo/insights/:section/:key" element={<CfoInsightDrilldown/>}/>
             <Route path="/kpi/:kpiKey" element={<KpiDrilldown/>}/>
@@ -202,6 +213,7 @@ export default function App() {
             <Route path="/evidence/pack" element={<AuditPack/>}/>
 
             <Route path="/config/entities" element={<EntityMaster/>}/>
+            <Route path="/config/entity-unit-map" element={<EntityUnitConfig/>}/>
             <Route path="/config/data-ingestion" element={<DataIngestion/>}/>
             <Route path="/config/parties" element={<PartyMaster/>}/>
             <Route path="/config/hierarchy" element={<Hierarchy/>}/>

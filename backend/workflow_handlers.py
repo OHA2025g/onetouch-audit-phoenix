@@ -206,6 +206,15 @@ def apply_obs_closure_reminder_noop(store: Dict[str, Any], payload: Dict[str, An
     }
 
 
+def apply_atr_reminder_noop(store: Dict[str, Any], payload: Dict[str, Any] | None = None) -> Dict[str, Any]:
+    """ATR reminders run async in outbox_worker_loop; sync handler is a no-op."""
+    return {
+        "skipped": True,
+        "reason": "async_worker_owns_atr_reminder",
+        "job_type": "atr_reminder",
+    }
+
+
 def default_handlers() -> Dict[str, Any]:
     from workflow_outbox import (
         JOB_AGENT_APPROVAL_TIMEOUT,
@@ -214,6 +223,7 @@ def default_handlers() -> Dict[str, Any]:
         JOB_SLA_MONITOR,
         JOB_IA_DR_REMINDER,
         JOB_OBS_CLOSURE_REMINDER,
+        JOB_ATR_REMINDER,
     )
 
     return {
@@ -223,4 +233,5 @@ def default_handlers() -> Dict[str, Any]:
         JOB_AGENT_RESUME: apply_agent_resume,
         JOB_IA_DR_REMINDER: apply_ia_dr_reminder_noop,
         JOB_OBS_CLOSURE_REMINDER: apply_obs_closure_reminder_noop,
+        JOB_ATR_REMINDER: apply_atr_reminder_noop,
     }

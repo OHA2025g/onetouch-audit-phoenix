@@ -31,6 +31,12 @@ from observation_closure_services import (
     normalize_management_response,
     ACTION_PLAN_CLOSED,
 )
+from audit_score_services import (
+    apply_computed_to_key_metrics_fields,
+    compute_audit_score,
+    mark_key_metrics_manual,
+    score_source_of,
+)
 
 REQUIRED_FIELDS = (
     "background",
@@ -1621,10 +1627,15 @@ async def update_observation(
     for field in (
         "title", "area", "point_type", "risk_rating", "risk_category", "slide_label",
         "observation_footnotes", "table_amount_note", "auditor",
+        "unique_theme",
         *REQUIRED_FIELDS,
     ):
         if field in patch:
             updated[field] = _safe_str(patch.get(field))
+    if "is_unique_candidate" in patch:
+        updated["is_unique_candidate"] = bool(patch.get("is_unique_candidate"))
+    if "unique_pack_item_id" in patch:
+        updated["unique_pack_item_id"] = _safe_str(patch.get("unique_pack_item_id")) or None
     if "workflow_status" in patch or "status" in patch:
         updated["workflow_status"] = _normalize_workflow_status(
             patch.get("workflow_status") if "workflow_status" in patch else patch.get("status")
@@ -1735,6 +1746,15 @@ async def update_observation(
             }
         },
     )
+    try:
+        await recompute_key_metrics_score(
+            db,
+            report_id=str(doc.get("id") or doc.get("_id")),
+            user=user,
+            force=False,
+        )
+    except Exception:
+        pass
     fresh = await db.audit_observation_reports.find_one({"_id": doc["_id"]})
     return _public_report(fresh or doc, include_versions=True)
 
@@ -2291,6 +2311,9 @@ def _build_observation_from_payload(payload: Dict[str, Any], *, sr_no: int) -> D
         "action_task_id": _safe_str(payload.get("action_task_id")) or None,
         "sent_to_management_at": None,
         "returned_to_auditor_at": None,
+        "unique_theme": _safe_str(payload.get("unique_theme")),
+        "is_unique_candidate": bool(payload.get("is_unique_candidate")),
+        "unique_pack_item_id": _safe_str(payload.get("unique_pack_item_id")) or None,
     }
     apply_workflow_timestamps(obs, previous_status=None)
     return ensure_closure_fields(obs)
@@ -3561,13 +3584,161 @@ def _normalize_key_metrics_fields(raw: Any) -> Dict[str, Any]:
         slide_no = int(slide_no) if slide_no not in (None, "") else defaults["slide_no"]
     except (TypeError, ValueError):
         slide_no = defaults["slide_no"]
-    return {
+    out = {
         "section_title": _safe_str(src.get("section_title")) or defaults["section_title"],
         "period_a_label": _safe_str(src.get("period_a_label")) or defaults["period_a_label"],
         "period_b_label": _safe_str(src.get("period_b_label")) or defaults["period_b_label"],
         "slide_no": slide_no,
         "note": _safe_str(src.get("note")) if "note" in src else defaults["note"],
         "rows": rows,
+    }
+    # Preserve auto-score metadata when present
+    if "score_source" in src:
+        out["score_source"] = _safe_str(src.get("score_source")) or "unknown"
+    if "score_computed_at" in src:
+        out["score_computed_at"] = src.get("score_computed_at")
+    if "score_overridden_at" in src:
+        out["score_overridden_at"] = src.get("score_overridden_at")
+    if "score_breakdown" in src and isinstance(src.get("score_breakdown"), dict):
+        out["score_breakdown"] = src.get("score_breakdown")
+    for key in ("score_process", "score_action", "score_total", "score_tier"):
+        if key in src:
+            out[key] = src.get(key)
+    return out
+
+
+def _prior_action_from_fields(fields: Dict[str, Any], slot: str = "period_b") -> Optional[float]:
+    for row in fields.get("rows") or []:
+        particulars = _safe_str(row.get("particulars")).lower()
+        if "action" not in particulars:
+            continue
+        raw = _safe_str(row.get(slot) or row.get("period_a") or row.get("period_b"))
+        try:
+            return float(raw)
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
+async def _atr_items_for_entity(db, entity: str) -> List[Dict[str, Any]]:
+    """Best-effort: gather ATR items matching report entity across packs."""
+    entity_l = _safe_str(entity).lower()
+    if not entity_l:
+        return []
+    items: List[Dict[str, Any]] = []
+    seen = set()
+    cursor = db.atr_packs.find({}).sort("updated_at", -1)
+    async for pack in cursor:
+        pack_entity = _safe_str(pack.get("entity")).lower()
+        if not pack_entity:
+            continue
+        if entity_l not in pack_entity and pack_entity not in entity_l:
+            continue
+        for raw in pack.get("items") or []:
+            if not isinstance(raw, dict):
+                continue
+            key = _safe_str(raw.get("id")) or _safe_str(raw.get("sr_no")) + "|" + _safe_str(raw.get("recommendation"))[:80]
+            if key and key in seen:
+                continue
+            if key:
+                seen.add(key)
+            items.append(raw)
+    return items
+
+
+async def recompute_key_metrics_score(
+    db,
+    *,
+    report_id: str,
+    user: Dict[str, Any],
+    force: bool = True,
+    period_slot: str = "period_b",
+) -> Dict[str, Any]:
+    """Recompute Process/Action/Total/Tier into key_metrics_snapshot.
+
+    When force=False and score_source is manual, skip overwrite.
+    Empty observation set leaves existing defaults unchanged.
+    """
+    doc = await db.audit_observation_reports.find_one({"_id": report_id})
+    if not doc:
+        doc = await db.audit_observation_reports.find_one({"id": report_id})
+    if not doc:
+        raise ValueError("Report not found")
+
+    sections = _ensure_report_sections(doc)
+    sec = next((s for s in sections if s.get("id") == "key_metrics_snapshot"), None) or {}
+    fields = _normalize_key_metrics_fields(sec.get("key_metrics_fields") or _default_key_metrics_fields())
+    if not force and score_source_of(fields) == "manual":
+        return {
+            "skipped": True,
+            "reason": "manual_override",
+            "report_id": doc.get("id") or doc.get("_id"),
+            "key_metrics_fields": fields,
+        }
+
+    observations = list(doc.get("observations") or [])
+    # Skip wipe when no rated observations
+    rated = [o for o in observations if _safe_str((o or {}).get("risk_rating"))]
+    if not rated:
+        return {
+            "skipped": True,
+            "reason": "no_observations",
+            "report_id": doc.get("id") or doc.get("_id"),
+            "key_metrics_fields": fields,
+        }
+
+    atr_items = await _atr_items_for_entity(db, doc.get("entity") or "")
+    prior_action = _prior_action_from_fields(fields, period_slot)
+    score = compute_audit_score(
+        observations=observations,
+        atr_items=atr_items,
+        prior_action=prior_action if not atr_items else None,
+    )
+    if score.get("process") is None:
+        return {
+            "skipped": True,
+            "reason": "no_process_score",
+            "report_id": doc.get("id") or doc.get("_id"),
+            "key_metrics_fields": fields,
+        }
+
+    updated_fields = apply_computed_to_key_metrics_fields(
+        fields, score, period_slot=period_slot, fill_empty_other_slot=True,
+    )
+    actor = _safe_str(user.get("email") or user.get("name") or "system")
+    now = _now_iso()
+    auditor = _safe_str(sec.get("auditor") or doc.get("auditor") or "N.A. Shah Associates LLP")
+    sections = _upsert_key_metrics_section(sections, updated_fields, auditor=auditor)
+    new_version = int(doc.get("version") or 1) + 1
+    versions = list(doc.get("versions") or [])
+    versions.append({
+        "version": new_version,
+        "at": now,
+        "by": actor,
+        "summary": (
+            f"Recomputed audit score: process={score.get('process')} "
+            f"action={score.get('action')} total={score.get('total')} {score.get('tier')}"
+        ),
+        "changes": [{"scope": "section", "field": "key_metrics_score", "after": score.get("total")}],
+    })
+    await db.audit_observation_reports.update_one(
+        {"_id": doc["_id"]},
+        {
+            "$set": {
+                "sections": sections,
+                "version": new_version,
+                "versions": versions,
+                "updated_at": now,
+                "updated_by": actor,
+            }
+        },
+    )
+    return {
+        "skipped": False,
+        "report_id": doc.get("id") or doc.get("_id"),
+        "key_metrics_fields": updated_fields,
+        "score": score,
+        "version": new_version,
     }
 
 
@@ -3655,6 +3826,9 @@ async def save_manual_key_metrics(
 ) -> Dict[str, Any]:
     doc = await resolve_section_report(db, user, report_id or payload.get("report_id"))
     fields = _normalize_key_metrics_fields(payload.get("key_metrics_fields") or payload)
+    # User-edited scores become a manual override until Recalculate
+    if payload.get("mark_manual") is not False:
+        fields = mark_key_metrics_manual(fields)
     actor = _safe_str(user.get("email") or user.get("name") or "unknown")
     now = _now_iso()
     auditor = _safe_str(payload.get("auditor") or doc.get("auditor") or "N.A. Shah Associates LLP")
@@ -3708,6 +3882,8 @@ async def apply_key_metrics_to_report(
         raise ValueError("Choose a particular uploaded Internal Audit report, not the manual workspace")
 
     fields = _normalize_key_metrics_fields(payload.get("key_metrics_fields") or payload)
+    if payload.get("mark_manual") is not False:
+        fields = mark_key_metrics_manual(fields)
     actor = _safe_str(user.get("email") or user.get("name") or "unknown")
     now = _now_iso()
     auditor = _safe_str(payload.get("auditor") or target.get("auditor") or "N.A. Shah Associates LLP")
@@ -5576,6 +5752,15 @@ async def create_manual_observation(
             }
         },
     )
+    try:
+        await recompute_key_metrics_score(
+            db,
+            report_id=str(doc.get("id") or doc.get("_id")),
+            user=user,
+            force=False,
+        )
+    except Exception:
+        pass
     return {
         "report_id": doc.get("id") or doc.get("_id"),
         "observation": obs,
@@ -5637,6 +5822,15 @@ async def delete_observation(
             }
         },
     )
+    try:
+        await recompute_key_metrics_score(
+            db,
+            report_id=str(doc.get("id") or doc.get("_id")),
+            user=user,
+            force=False,
+        )
+    except Exception:
+        pass
     return {
         "deleted": True,
         "report_id": doc.get("id") or doc.get("_id"),
@@ -5731,6 +5925,15 @@ async def finalize_observation_to_report(
                 }
             },
         )
+        try:
+            await recompute_key_metrics_score(
+                db,
+                report_id=str(source.get("id") or source.get("_id")),
+                user=user,
+                force=False,
+            )
+        except Exception:
+            pass
         return {
             "finalized": True,
             "in_place": True,
@@ -5803,6 +6006,15 @@ async def finalize_observation_to_report(
             }
         },
     )
+    try:
+        await recompute_key_metrics_score(
+            db,
+            report_id=str(target.get("id") or target.get("_id")),
+            user=user,
+            force=False,
+        )
+    except Exception:
+        pass
     return {
         "finalized": True,
         "observation": current,

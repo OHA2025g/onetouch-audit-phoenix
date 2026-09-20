@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "mappings": [
+    {
+      "unit": "Retail",
+      "entity_aliases": [
+        "Classic Mall Developers Company Ltd",
+        "Classic Mall Development Company Limited",
+        "CMDCL",
+        "PMCC"
+      ]
+    },
+    {
+      "unit": "Hospitality",
+      "entity_aliases": [
+        "PCPL Agra",
+        "PCPL Courtyard Agra",
+        "Courtyard"
+      ]
+    },
+    {
+      "unit": "Residential",
+      "entity_aliases": [
+        "PCPL Bangalore",
+        "PCPL Bangalore Residential",
+        "Residential"
+      ]
+    }
+  ]
+}

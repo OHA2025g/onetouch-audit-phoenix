@@ -34,19 +34,40 @@ function Field({ label, children }) {
 }
 
 export default function NewAuditReportKeyMetrics() {
-  const { isEditMode, withReportId, hubPath, apiParams, savePayload, backToReportPath } = useReportEditContext();
+  const { isEditMode, hubPath, apiParams, savePayload, reportId } = useReportEditContext();
   const [fields, setFields] = useState(EMPTY);
   const [auditor, setAuditor] = useState("N.A. Shah Associates LLP");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [recomputing, setRecomputing] = useState(false);
   const [targetReportId, setTargetReportId] = useState("");
   const [reportOptions, setReportOptions] = useState([]);
   const [previewOpen, setPreviewOpen] = useState(false);
+
+  const scoreSource = (fields.score_source || "").toLowerCase();
+  const scoreBreakdown = fields.score_breakdown || {};
+
+  const hydrateFields = (km) => ({
+    section_title: km?.section_title || "Audit score",
+    period_a_label: km?.period_a_label || "",
+    period_b_label: km?.period_b_label || "",
+    slide_no: km?.slide_no || 10,
+    note: km?.note || "",
+    rows: km?.rows || [],
+    score_source: km?.score_source || "",
+    score_computed_at: km?.score_computed_at || "",
+    score_breakdown: km?.score_breakdown || {},
+    score_process: km?.score_process,
+    score_action: km?.score_action,
+    score_total: km?.score_total,
+    score_tier: km?.score_tier,
+  });
 
   const updateRow = (index, key, value) => {
     setFields((f) => ({
       ...f,
       rows: (f.rows || []).map((row, i) => (i === index ? { ...row, [key]: value } : row)),
+      score_source: "manual",
     }));
   };
 
@@ -54,6 +75,7 @@ export default function NewAuditReportKeyMetrics() {
     setFields((f) => ({
       ...f,
       rows: [...(f.rows || []), { particulars: "", period_a: "", period_b: "", emphasis: false }],
+      score_source: "manual",
     }));
   };
 
@@ -61,6 +83,7 @@ export default function NewAuditReportKeyMetrics() {
     setFields((f) => ({
       ...f,
       rows: (f.rows || []).filter((_, i) => i !== index),
+      score_source: "manual",
     }));
   };
 
@@ -68,14 +91,7 @@ export default function NewAuditReportKeyMetrics() {
     setLoading(true);
     try {
       const { data } = await api.get("/audit-observations/manual/key-metrics", { params: apiParams });
-      setFields({
-        section_title: data.key_metrics_fields?.section_title || "Audit score",
-        period_a_label: data.key_metrics_fields?.period_a_label || "",
-        period_b_label: data.key_metrics_fields?.period_b_label || "",
-        slide_no: data.key_metrics_fields?.slide_no || 10,
-        note: data.key_metrics_fields?.note || "",
-        rows: data.key_metrics_fields?.rows || [],
-      });
+      setFields(hydrateFields(data.key_metrics_fields));
       setAuditor(data.auditor || "N.A. Shah Associates LLP");
     } catch (e) {
       toast.error(apiErrorMessage(e, "Could not load section"));
@@ -97,6 +113,37 @@ export default function NewAuditReportKeyMetrics() {
   useEffect(() => {
     load();
   }, [load]);
+
+  const recalculateScore = async () => {
+    const id = reportId || targetReportId;
+    if (!id) {
+      toast.error(isEditMode ? "Report context missing" : "Choose a report library first, or open Key metrics from an uploaded report");
+      return;
+    }
+    setRecomputing(true);
+    try {
+      const { data } = await api.post(`/audit-observations/${id}/key-metrics/recompute`);
+      if (data.skipped) {
+        toast.message(
+          data.reason === "no_observations"
+            ? "No rated observations — existing scores left unchanged"
+            : data.reason === "manual_override"
+              ? "Manual override in place (use force via Recalculate)"
+              : `Skipped: ${data.reason || "unchanged"}`,
+        );
+        if (data.key_metrics_fields) setFields(hydrateFields(data.key_metrics_fields));
+      } else {
+        setFields(hydrateFields(data.key_metrics_fields));
+        toast.success(
+          `Score recalculated: ${data.score?.total ?? "—"} · ${data.score?.tier || ""}`.trim(),
+        );
+      }
+    } catch (e) {
+      toast.error(apiErrorMessage(e, "Recalculate failed"));
+    } finally {
+      setRecomputing(false);
+    }
+  };
 
   const saveDraft = async () => {
     setSaving(true);
@@ -137,6 +184,18 @@ export default function NewAuditReportKeyMetrics() {
 
   const inputCls = "w-full border border-border bg-background px-2.5 py-2 text-sm";
   const areaCls = `${inputCls} resize-y min-h-[3rem]`;
+  const counts = scoreBreakdown?.process?.counts_by_rating || {};
+  const breakdownTip = [
+    counts.High != null ? `High ${counts.High}` : null,
+    counts.Medium != null ? `Med ${counts.Medium}` : null,
+    counts.Low != null ? `Low ${counts.Low}` : null,
+    scoreBreakdown?.process?.process_max != null
+      ? `Process max ${scoreBreakdown.process.process_max}`
+      : null,
+    scoreBreakdown?.action?.action_max != null
+      ? `Action max ${scoreBreakdown.action.action_max}`
+      : null,
+  ].filter(Boolean).join(" · ");
 
   return (
     <div className="space-y-4" data-testid="new-audit-report-key-metrics">
@@ -160,6 +219,39 @@ export default function NewAuditReportKeyMetrics() {
 
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] gap-4">
         <Card className="p-4 space-y-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={
+                scoreSource === "manual"
+                  ? "text-[10px] mono uppercase px-2 py-0.5 border border-amber-300 text-amber-900 bg-amber-50"
+                  : scoreSource === "computed"
+                    ? "text-[10px] mono uppercase px-2 py-0.5 border border-emerald-300 text-emerald-900 bg-emerald-50"
+                    : "text-[10px] mono uppercase px-2 py-0.5 border border-border text-muted-foreground"
+              }
+              title={breakdownTip || undefined}
+            >
+              {scoreSource === "manual"
+                ? "Manual override"
+                : scoreSource === "computed"
+                  ? "Computed"
+                  : "Score source —"}
+            </span>
+            {breakdownTip ? (
+              <span className="text-[10px] text-muted-foreground" title={breakdownTip}>
+                {breakdownTip}
+              </span>
+            ) : null}
+            <SecondaryButton
+              type="button"
+              className="ml-auto"
+              disabled={loading || recomputing || !(reportId || targetReportId)}
+              onClick={recalculateScore}
+            >
+              <RefreshCw size={14} className={recomputing ? "animate-spin" : ""} />
+              {recomputing ? "Recalculating…" : "Recalculate score"}
+            </SecondaryButton>
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <Field label="Section title">
               <input

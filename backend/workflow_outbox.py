@@ -34,6 +34,7 @@ JOB_AGENT_APPROVAL_TIMEOUT = "agent_approval_timeout"
 JOB_AGENT_RESUME = "agent_resume"
 JOB_IA_DR_REMINDER = "ia_dr_reminder"
 JOB_OBS_CLOSURE_REMINDER = "obs_closure_reminder"
+JOB_ATR_REMINDER = "atr_reminder"
 
 HandlerFn = Callable[[Dict[str, Any], Dict[str, Any]], Dict[str, Any]]
 PersistFn = Callable[[], Awaitable[None]]
@@ -475,6 +476,11 @@ def ia_dr_reminder_schedule_seconds() -> int:
 def obs_closure_reminder_schedule_seconds() -> int:
     """Automated observation closure reminder interval (default: daily)."""
     return max(60, int(os.environ.get("OTA_OBS_CLOSURE_REMINDER_SECONDS", "86400")))
+
+
+def atr_reminder_schedule_seconds() -> int:
+    """Automated ATR overdue/near-due reminder interval (default: daily)."""
+    return max(60, int(os.environ.get("OTA_ATR_REMINDER_SECONDS", "86400")))
 
 
 def agent_approval_timeout_hours() -> int:

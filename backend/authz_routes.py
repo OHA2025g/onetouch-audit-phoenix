@@ -18,6 +18,7 @@ _ACTION_RULES: List[Tuple[str, str, str]] = [
     ("POST", "/api/ia-scope/data-requirements/reminders", "can_write_generic"),
     ("*", "/api/ia-scope/", "can_ingest"),
     ("*", "/api/audit-observations", "can_ingest"),
+    ("*", "/api/atr", "can_ingest"),
     ("POST", "/api/agents/runs/", "can_approve_agents"),  # approve/reject — before /agents/run
     ("POST", "/api/agents/run", "can_run_agents"),
     ("POST", "/api/provision", "can_mutate_provision"),

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useReportEditContext } from "@/hooks/useReportEditContext";
 import NewAuditReportSectionNav from "@/components/NewAuditReportSectionNav";
 import { api, apiErrorMessage } from "@/lib/api";
@@ -71,6 +71,9 @@ const EMPTY_FORM = {
   },
   include_table: false,
   auditor: "N.A. Shah Associates LLP",
+  unique_theme: "",
+  is_unique_candidate: false,
+  unique_pack_item_id: "",
 };
 
 /** Convert stored target_date (DD-MM-YY / YYYY-MM-DD) → YYYY-MM-DD for <input type="date"> */
@@ -328,6 +331,8 @@ function StepRail({ step }) {
 
 export default function NewAuditObservation() {
   const { isEditMode, hubPath, apiParams, savePayload, reportId: editReportId, backToReportPath } = useReportEditContext();
+  const [searchParams] = useSearchParams();
+  const deepObservationId = (searchParams.get("observationId") || "").trim();
   const [form, setForm] = useState(() => cloneForm());
   const [saving, setSaving] = useState(false);
   const [savingMode, setSavingMode] = useState("");
@@ -343,6 +348,8 @@ export default function NewAuditObservation() {
   const [actionTaskId, setActionTaskId] = useState("");
   const [actionPlanStatus, setActionPlanStatus] = useState("open");
   const [closingPlan, setClosingPlan] = useState(false);
+  const [uniqueThemes, setUniqueThemes] = useState([]);
+  const [promoting, setPromoting] = useState(false);
 
   const step = stepFromStatus(workflowStatus);
   const isFinalized = normalizeStatus(workflowStatus) === "finalized";
@@ -356,6 +363,9 @@ export default function NewAuditObservation() {
     api.get("/auth/users")
       .then((r) => setUsers(r.data?.users || []))
       .catch(() => setUsers([]));
+    api.get("/unique-observations/themes")
+      .then((r) => setUniqueThemes(r.data?.themes || []))
+      .catch(() => setUniqueThemes([]));
   }, []);
 
   const setField = (key, value) => setForm((f) => ({ ...f, [key]: value }));
@@ -425,6 +435,9 @@ export default function NewAuditObservation() {
         observation_table: tablePayload,
         auditor: form.auditor,
         workflow_status: status,
+        unique_theme: form.unique_theme || "",
+        is_unique_candidate: Boolean(form.is_unique_candidate),
+        unique_pack_item_id: form.unique_pack_item_id || null,
       };
     },
     [form],
@@ -458,6 +471,13 @@ export default function NewAuditObservation() {
   useEffect(() => {
     loadList();
   }, [loadList]);
+
+  useEffect(() => {
+    if (!deepObservationId || !items.length || selectedId === deepObservationId) return;
+    const match = items.find((o) => o.id === deepObservationId);
+    if (match) loadIntoForm(match);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deepObservationId, items]);
 
   const resetForm = () => {
     setForm(cloneForm());
@@ -504,6 +524,9 @@ export default function NewAuditObservation() {
           };
         })(),
         auditor: obs.auditor || "N.A. Shah Associates LLP",
+        unique_theme: obs.unique_theme || "",
+        is_unique_candidate: Boolean(obs.is_unique_candidate),
+        unique_pack_item_id: obs.unique_pack_item_id || "",
       }),
     );
     if (obs.target_report_id) setTargetReportId(obs.target_report_id);
@@ -605,6 +628,41 @@ export default function NewAuditObservation() {
       toast.error(apiErrorMessage(e, "Could not close action plan"));
     } finally {
       setClosingPlan(false);
+    }
+  };
+
+  const promoteToUniqueRegistry = async () => {
+    const rid = reportId || editReportId;
+    if (!rid || !selectedId) {
+      toast.error("Save the observation first");
+      return;
+    }
+    if (!form.unique_theme?.trim()) {
+      toast.error("Enter or select a Unique theme before promoting");
+      return;
+    }
+    setPromoting(true);
+    try {
+      // Persist tag on observation first
+      await persist(workflowStatus || "draft", { createIfNew: false });
+      const { data } = await api.post("/unique-observations/promote-from-aor", {
+        report_id: rid,
+        observation_ids: [selectedId],
+        unique_theme: form.unique_theme.trim(),
+      });
+      const itemId = (data.item_ids || [])[0] || "";
+      setForm((f) => ({
+        ...f,
+        is_unique_candidate: true,
+        unique_pack_item_id: itemId || f.unique_pack_item_id,
+      }));
+      toast.success(`Promoted to Unique registry (${data.added || 1} item)`);
+      const { data: themes } = await api.get("/unique-observations/themes");
+      setUniqueThemes(themes.themes || []);
+    } catch (e) {
+      toast.error(apiErrorMessage(e, "Could not promote to Unique registry"));
+    } finally {
+      setPromoting(false);
     }
   };
 
@@ -794,6 +852,57 @@ export default function NewAuditObservation() {
                 </select>
               </Field>
             </div>
+
+            <div className="rounded border border-border bg-secondary/20 p-3 space-y-3">
+              <div className="text-[10px] mono uppercase text-muted-foreground">
+                Group Unique observation tag
+              </div>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  disabled={!canEditStep1}
+                  checked={Boolean(form.is_unique_candidate)}
+                  onChange={(e) => setField("is_unique_candidate", e.target.checked)}
+                />
+                Mark as Unique observation candidate
+              </label>
+              <Field label="Unique theme">
+                <input
+                  className={inputCls}
+                  list="unique-theme-catalog"
+                  disabled={!canEditStep1}
+                  value={form.unique_theme || ""}
+                  onChange={(e) => setField("unique_theme", e.target.value)}
+                  placeholder="e.g. Open Exposure / Billing related issues"
+                />
+                <datalist id="unique-theme-catalog">
+                  {uniqueThemes.map((t) => (
+                    <option key={t} value={t} />
+                  ))}
+                </datalist>
+              </Field>
+              <div className="flex flex-wrap gap-2">
+                <SecondaryButton
+                  type="button"
+                  disabled={
+                    !canEditStep1 || promoting || !selectedId || !form.unique_theme?.trim()
+                  }
+                  onClick={promoteToUniqueRegistry}
+                >
+                  <Link2 size={12} />
+                  {promoting ? "Promoting…" : "Push to Unique registry"}
+                </SecondaryButton>
+                {form.unique_pack_item_id ? (
+                  <span className="text-[10px] mono text-muted-foreground self-center">
+                    Linked {form.unique_pack_item_id}
+                  </span>
+                ) : null}
+                <SecondaryButton as={Link} to="/reporting/unique-observations" className="ml-auto">
+                  Open Unique registry
+                </SecondaryButton>
+              </div>
+            </div>
+
             <Field label="6. Background" required>
               <textarea
                 className={areaCls}

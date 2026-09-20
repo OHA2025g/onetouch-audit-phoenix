@@ -6,6 +6,7 @@ import {
   PackageOpen, Bot, Network, Sparkles, Flame, BadgeCheck, Inbox,
   Send, ListChecks, Hourglass, ShieldCheck, FileCheck2, FolderArchive, Database,
   GitBranch, Timer, Megaphone, Activity, Upload, Wrench, LayoutDashboard, FileSearch,
+  BarChart3, Presentation,
 } from "lucide-react";
 
 /** @typedef {"workflow" | "reporting" | "data" | "operations"} WorkspaceId */
@@ -49,6 +50,11 @@ export const NAV = [
     items: [
       { id: "workflow", label: "Workflow Automation", icon: GitBranch, path: "/workflow", workspaces: ["workflow"] },
       { id: "cfo-cockpit", label: "CFO Command Center", icon: Crown, path: "/cfo", workspaces: ["reporting"] },
+      { id: "atr-tracker", label: "ATR Tracker", icon: ListChecks, path: "/reporting/atr", workspaces: ["reporting"] },
+      { id: "unique-observations", label: "Unique Observations", icon: FileCheck2, path: "/reporting/unique-observations", workspaces: ["reporting"] },
+      { id: "unique-analytics", label: "Unique Analytics", icon: BarChart3, path: "/reporting/unique-analytics", workspaces: ["reporting"] },
+      { id: "presentations", label: "Presentation Composer", icon: Presentation, path: "/reporting/presentations", workspaces: ["reporting"] },
+      { id: "analytical-datasets", label: "Analytical Datasets", icon: Database, path: "/reporting/datasets", workspaces: ["reporting"] },
       { id: "audit-committee", label: "Audit Committee Pack", icon: BadgeCheck, path: "/audit-committee", workspaces: ["reporting"] },
       { id: "ai-narrative", label: "AI Narrative", icon: Sparkles, path: "/ai-narrative", workspaces: ["reporting"] },
       { id: "agents", label: "Agent Workbench", icon: Bot, path: "/agents", workspaces: ["workflow"] },
@@ -136,6 +142,7 @@ export const NAV = [
     section: "Configuration",
     items: [
       { id: "entity-master", label: "Entity Master", icon: Database, path: "/config/entities", workspaces: [...WF_REP, ...DATA] },
+      { id: "entity-unit-map", label: "Entity ↔ Unit Map", icon: GitBranch, path: "/config/entity-unit-map", workspaces: [...WF_REP, ...DATA] },
       { id: "data-ingestion", label: "Excel Data Ingestion", icon: FileText, path: "/config/data-ingestion", workspaces: ["workflow", ...DATA] },
       { id: "party-master", label: "Party Master", icon: Users, path: "/config/parties", workspaces: [...WF_REP, ...DATA] },
       { id: "hierarchy", label: "User Hierarchy", icon: GitBranch, path: "/config/hierarchy", workspaces: ["workflow", ...OPS] },
