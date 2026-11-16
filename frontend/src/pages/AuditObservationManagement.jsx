@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, apiErrorMessage, downloadExport } from "@/lib/api";
-import { Card, CardHeader, SectionHeader, PrimaryButton, SecondaryButton, KpiTile } from "@/components/Atoms";
+import { Card, CardHeader, PageHeader, PrimaryButton, SecondaryButton, KpiTile } from "@/components/Atoms";
 import AuditObservationReportView from "@/components/AuditObservationReportView";
+import { StatusBanner } from "@/components/kit";
 import { Loading } from "@/components/Loading";
+import OpsWorkflowSteps from "@/components/OpsWorkflowSteps";
 import { toast } from "sonner";
 import {
   Upload, FileText, AlertTriangle, Download, History, ChevronDown, ChevronRight,
@@ -235,9 +237,10 @@ export default function AuditObservationManagement() {
 
   return (
     <div className="space-y-6 fade-up" data-testid="audit-observation-management">
-      <SectionHeader
-        eyebrow="Operational Work"
+      <PageHeader
+        eyebrow="Operational Work · Audit pipeline"
         title="Audit Observation Management"
+        subtitle="Upload Sample-5 Internal Audit reports, verify findings, then edit sections in place."
         right={
           <div className="flex flex-wrap gap-2">
             <SecondaryButton type="button" onClick={() => refreshAll()}>
@@ -246,7 +249,7 @@ export default function AuditObservationManagement() {
             {report?.id && (
               <PrimaryButton
                 as={Link}
-                to={`/operations/new-audit-report?reportId=${encodeURIComponent(report.id)}`}
+                to={`/operations/edit-audit-report?reportId=${encodeURIComponent(report.id)}`}
                 data-testid="aom-edit-sections"
               >
                 <Layers size={12} /> Edit sections
@@ -267,6 +270,12 @@ export default function AuditObservationManagement() {
           </div>
         }
       />
+      <OpsWorkflowSteps active="/operations/audit-observations" />
+      {report?.id ? (
+        <StatusBanner tone="info" title="Editing report">
+          Use Edit sections to open Background through Observations for {report.entity || report.title || report.id}.
+        </StatusBanner>
+      ) : null}
 
       <p className="text-sm text-muted-foreground max-w-3xl leading-relaxed">
         The CMDCL Sample 5 Internal Audit Report is auto-converted into an <strong>editable webpage</strong> with

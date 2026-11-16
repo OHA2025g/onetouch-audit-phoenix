@@ -113,6 +113,15 @@ from audit_observation_services import (
     SAMPLE_CMDCL_FILENAME,
     default_toc as aor_default_toc,
 )
+from prior_audit_services import (
+    list_prior_reports as prior_list,
+    get_prior_report as prior_get,
+    upload_prior_report as prior_upload,
+    update_prior_report as prior_update,
+    delete_prior_report as prior_delete,
+    build_prior_insights as prior_insights,
+)
+from risk_rating_calc_services import build_risk_rating_board as risk_rating_board
 from observation_closure_services import (
     send_scheduled_observation_closure_reminders as obs_send_scheduled_closure_reminders,
     list_observation_closure_reminders as obs_list_closure_reminders,
@@ -365,7 +374,10 @@ STORE: Dict[str, Any] = {
 
 # ---------------- Auth ----------------
 def _cors_origins() -> List[str]:
-    raw = os.environ.get("CORS_ORIGINS", "http://localhost:5180").strip()
+    raw = os.environ.get(
+        "CORS_ORIGINS",
+        "https://localhost:5180,https://127.0.0.1:5180,http://localhost:5180,http://127.0.0.1:5180",
+    ).strip()
     origins = [o.strip() for o in raw.split(",") if o.strip()]
     return origins or ["http://localhost:5180"]
 
@@ -728,9 +740,9 @@ def party_entity_code(party: Dict[str, Any]) -> str:
     return raw
 
 DEMO_USERS = [
-    {"id": "u-cfo", "email": "cfo@onetouch.audit", "name": "Marion Acheson", "role": "CFO", "department": "Finance", "entities": []},
-    {"id": "u-ia", "email": "ia.head@onetouch.audit", "name": "Priya Sharma", "role": "Group IA Head", "department": "Internal Audit", "entities": []},
-    {"id": "u-ia-tl1", "email": "tl.ia1@onetouch.audit", "name": "Ananya Rao", "role": "Team Lead", "department": "Internal Audit", "entities": []},
+    {"id": "u-cfo", "email": "cfo@onetouch.audit", "name": "Nilesh Gupta", "role": "CFO", "department": "Finance", "entities": []},
+    {"id": "u-ia", "email": "ia.head@onetouch.audit", "name": "Kaushal Hemani", "role": "Group IA Head", "department": "Internal Audit", "entities": []},
+    {"id": "u-ia-tl1", "email": "tl.ia1@onetouch.audit", "name": "Pavithra Rodrigues", "role": "Team Lead", "department": "Internal Audit", "entities": []},
     {"id": "u-ia-tl2", "email": "tl.ia2@onetouch.audit", "name": "Rohit Nair", "role": "Team Lead", "department": "Internal Audit", "entities": []},
     {"id": "u-ia-tm1", "email": "tm.ia1@onetouch.audit", "name": "Divya Menon", "role": "Delegate", "department": "Internal Audit", "entities": []},
     {"id": "u-ia-tm2", "email": "tm.ia2@onetouch.audit", "name": "Aakash Pillai", "role": "Delegate", "department": "Internal Audit", "entities": []},
@@ -6494,6 +6506,7 @@ class AuditBackgroundSaveRequest(BaseModel):
     background_fields: AuditBackgroundFields
     auditor: Optional[str] = "N.A. Shah Associates LLP"
     target_report_id: Optional[str] = None
+    report_id: Optional[str] = None
 
 
 class AuditRiskRatingRow(BaseModel):
@@ -6526,6 +6539,7 @@ class AuditRiskRatingSaveRequest(BaseModel):
     risk_rating_fields: AuditRiskRatingFields
     auditor: Optional[str] = "N.A. Shah Associates LLP"
     target_report_id: Optional[str] = None
+    report_id: Optional[str] = None
 
 
 class AuditDistributionRow(BaseModel):
@@ -6543,6 +6557,7 @@ class AuditDistributionSaveRequest(BaseModel):
     distribution_fields: AuditDistributionFields
     auditor: Optional[str] = "N.A. Shah Associates LLP"
     target_report_id: Optional[str] = None
+    report_id: Optional[str] = None
 
 
 class AuditSamplingRow(BaseModel):
@@ -6572,6 +6587,7 @@ class AuditSamplingSaveRequest(BaseModel):
     sampling_fields: AuditSamplingFields
     auditor: Optional[str] = "N.A. Shah Associates LLP"
     target_report_id: Optional[str] = None
+    report_id: Optional[str] = None
 
 
 class AuditKeyMetricsRow(BaseModel):
@@ -6629,6 +6645,7 @@ class AuditOverallAnalysisSaveRequest(BaseModel):
     overall_analysis_fields: AuditOverallAnalysisFields
     auditor: Optional[str] = "N.A. Shah Associates LLP"
     target_report_id: Optional[str] = None
+    report_id: Optional[str] = None
 
 
 class AuditAreaWiseSummaryRow(BaseModel):
@@ -6650,6 +6667,7 @@ class AuditAreaWiseSummarySaveRequest(BaseModel):
     area_wise_summary_fields: AuditAreaWiseSummaryFields
     auditor: Optional[str] = "N.A. Shah Associates LLP"
     target_report_id: Optional[str] = None
+    report_id: Optional[str] = None
 
 
 class AuditProcessImprovementItem(BaseModel):
@@ -6674,6 +6692,7 @@ class AuditProcessImprovementSaveRequest(BaseModel):
     process_improvement_fields: AuditProcessImprovementFields
     auditor: Optional[str] = "N.A. Shah Associates LLP"
     target_report_id: Optional[str] = None
+    report_id: Optional[str] = None
 
 
 class AuditOutstandingAgeingRow(BaseModel):
@@ -6712,6 +6731,7 @@ class AuditOutstandingCustomerSaveRequest(BaseModel):
     outstanding_customer_fields: AuditOutstandingCustomerFields
     auditor: Optional[str] = "N.A. Shah Associates LLP"
     target_report_id: Optional[str] = None
+    report_id: Optional[str] = None
 
 
 class AuditVendorAdvanceRow(BaseModel):
@@ -6747,6 +6767,7 @@ class AuditVendorAdvancesSaveRequest(BaseModel):
     vendor_advances_fields: AuditVendorAdvancesFields
     auditor: Optional[str] = "N.A. Shah Associates LLP"
     target_report_id: Optional[str] = None
+    report_id: Optional[str] = None
 
 
 class AuditActionTakenRow(BaseModel):
@@ -6781,6 +6802,7 @@ class AuditActionTakenSummarySaveRequest(BaseModel):
     action_taken_summary_fields: AuditActionTakenSummaryFields
     auditor: Optional[str] = "N.A. Shah Associates LLP"
     target_report_id: Optional[str] = None
+    report_id: Optional[str] = None
 
 
 @api.get("/audit-observations/schema")
@@ -6794,6 +6816,83 @@ async def audit_observations_schema(user=Depends(current_user)):
             "Sample 5 - PCPL Bangalore_Residential_H2 FY26 Internal Audit Report.pdf",
         ],
     }
+
+
+# ---------------- Automated risk rating (Operational Work) ----------------
+@api.get("/operations/risk-rating")
+async def operations_risk_rating(user=Depends(current_user)):
+    return await risk_rating_board(db)
+
+
+# ---------------- Prior years audit archive (Operational Work Step 0) ----------------
+class PriorAuditPatch(BaseModel):
+    title: Optional[str] = None
+    entity: Optional[str] = None
+    unit: Optional[str] = None
+    location: Optional[str] = None
+    period: Optional[str] = None
+    fy: Optional[str] = None
+    report_no: Optional[str] = None
+    auditor: Optional[str] = None
+    status: Optional[str] = None
+    notes: Optional[str] = None
+
+
+@api.get("/prior-audits")
+async def prior_audits_list(status: Optional[str] = None, limit: int = 100, user=Depends(current_user)):
+    return {"items": await prior_list(db, status=status, limit=min(limit, 200))}
+
+
+@api.get("/prior-audits/insights")
+async def prior_audits_insights(user=Depends(current_user)):
+    return await prior_insights(db)
+
+
+@api.post("/prior-audits/upload")
+async def prior_audits_upload(file: UploadFile = File(...), user=Depends(current_user)):
+    require_write(user)
+    content = await file.read()
+    if not content:
+        raise HTTPException(400, "Empty file")
+    try:
+        return await prior_upload(
+            db,
+            filename=file.filename or "prior-audit.pdf",
+            data=content,
+            content_type=file.content_type or "application/pdf",
+            user=user,
+        )
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except Exception as e:
+        logging.exception("Prior audit upload failed")
+        raise HTTPException(500, str(e))
+
+
+@api.get("/prior-audits/{report_id}")
+async def prior_audits_get(report_id: str, user=Depends(current_user)):
+    doc = await prior_get(db, report_id)
+    if not doc:
+        raise HTTPException(404, "Prior audit report not found")
+    return doc
+
+
+@api.patch("/prior-audits/{report_id}")
+async def prior_audits_patch(report_id: str, body: PriorAuditPatch, user=Depends(current_user)):
+    require_write(user)
+    try:
+        return await prior_update(db, report_id, body.model_dump(exclude_unset=True), user)
+    except ValueError as e:
+        raise HTTPException(404 if "not found" in str(e).lower() else 400, str(e))
+
+
+@api.delete("/prior-audits/{report_id}")
+async def prior_audits_delete(report_id: str, user=Depends(current_user)):
+    require_write(user)
+    try:
+        return await prior_delete(db, report_id)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
 
 
 @api.get("/audit-observations")

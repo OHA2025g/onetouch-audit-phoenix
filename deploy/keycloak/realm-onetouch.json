@@ -45,8 +45,8 @@
     {
       "username": "cfo",
       "email": "cfo@onetouch.audit",
-      "firstName": "Marion",
-      "lastName": "Acheson",
+      "firstName": "Nilesh",
+      "lastName": "Gupta",
       "enabled": true,
       "emailVerified": true,
       "requiredActions": ["CONFIGURE_TOTP"],

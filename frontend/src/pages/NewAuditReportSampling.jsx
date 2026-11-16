@@ -4,6 +4,7 @@ import { useReportEditContext } from "@/hooks/useReportEditContext";
 import NewAuditReportSectionNav from "@/components/NewAuditReportSectionNav";
 import { api, apiErrorMessage } from "@/lib/api";
 import { Card, SectionHeader, PrimaryButton, SecondaryButton } from "@/components/Atoms";
+import { Field, inputClassName, areaClassName } from "@/components/kit";
 import SamplingSlidePreview from "@/components/SamplingSlidePreview";
 import {
   Dialog,
@@ -29,14 +30,6 @@ const EMPTY_ROW = {
 
 const EMPTY = { note: "", pages: [] };
 
-function Field({ label, children }) {
-  return (
-    <label className="block text-[10px] mono uppercase text-muted-foreground">
-      {label}
-      <div className="mt-1">{children}</div>
-    </label>
-  );
-}
 
 export default function NewAuditReportSampling() {
   const { isEditMode, withReportId, hubPath, apiParams, savePayload, backToReportPath } = useReportEditContext();
@@ -159,8 +152,8 @@ export default function NewAuditReportSampling() {
     }
   };
 
-  const inputCls = "w-full border border-border bg-background px-2 py-1.5 text-xs";
-  const areaCls = `${inputCls} resize-y min-h-[3rem]`;
+  const inputCls = inputClassName;
+  const areaCls = areaClassName;
 
   return (
     <div className="space-y-4" data-testid="new-audit-report-sampling">

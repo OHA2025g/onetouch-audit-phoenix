@@ -4,6 +4,7 @@ import { useReportEditContext } from "@/hooks/useReportEditContext";
 import NewAuditReportSectionNav from "@/components/NewAuditReportSectionNav";
 import { api, apiErrorMessage } from "@/lib/api";
 import { Card, SectionHeader, PrimaryButton, SecondaryButton } from "@/components/Atoms";
+import { Field, inputClassName, areaClassName } from "@/components/kit";
 import AreaWiseSummarySlidePreview from "@/components/AreaWiseSummarySlidePreview";
 import {
   Dialog,
@@ -30,14 +31,6 @@ const EMPTY = { slide_no: 12, rows: [] };
 const RISK_OPTIONS = ["High", "Medium", "Low", "Recommendatory", "Informative"];
 const NR_OPTIONS = ["New", "Repeat"];
 
-function Field({ label, children }) {
-  return (
-    <label className="block text-[10px] mono uppercase text-muted-foreground">
-      {label}
-      <div className="mt-1">{children}</div>
-    </label>
-  );
-}
 
 export default function NewAuditReportAreaWiseSummary() {
   const { isEditMode, withReportId, hubPath, apiParams, savePayload, backToReportPath } = useReportEditContext();
@@ -140,8 +133,8 @@ export default function NewAuditReportAreaWiseSummary() {
     }
   };
 
-  const inputCls = "w-full border border-border bg-background px-2 py-1.5 text-xs";
-  const areaCls = `${inputCls} resize-y min-h-[2.75rem]`;
+  const inputCls = inputClassName;
+  const areaCls = areaClassName;
 
   return (
     <div className="space-y-4" data-testid="new-audit-report-area-wise-summary">

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "@/lib/api";
-import { Card, SectionHeader, PrimaryButton, SecondaryButton } from "@/components/Atoms";
+import { Card, PageHeader, PrimaryButton, SecondaryButton } from "@/components/Atoms";
 import { Bot, Play, ShieldCheck, FolderArchive, Megaphone, ArrowRight, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 
@@ -69,21 +69,16 @@ export default function WorkflowAutomation() {
 
   return (
     <div data-testid="workflow-automation" className="space-y-6 fade-up">
-      <SectionHeader
+      <PageHeader
         eyebrow="Agentic Workflow Automation"
         title="Controls · Evidence · Remediation"
+        subtitle="Automate audit workflows with human approval on writes — data quality, priority queues, reason classification, and remediation packs."
         right={
           <SecondaryButton as={Link} to="/agents">
             <Bot size={12} /> Full workbench
           </SecondaryButton>
         }
       />
-
-      <p className="text-sm text-muted-foreground max-w-3xl leading-relaxed">
-        Automate audit workflows, orchestrate tasks, run controls, collect evidence, and streamline finance
-        operations with intelligent agents. Phase 1 focuses on data quality, priority queues, reason
-        classification, and remediation packs - all with human approval on writes.
-      </p>
 
       {gate && (
         <Card className={`p-4 flex flex-wrap items-center justify-between gap-3 border-t-[3px] ${gate.blocked ? "border-t-crit" : "border-t-good"}`}>

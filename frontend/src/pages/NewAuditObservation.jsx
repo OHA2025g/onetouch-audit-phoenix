@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useReportEditContext } from "@/hooks/useReportEditContext";
 import NewAuditReportSectionNav from "@/components/NewAuditReportSectionNav";
 import { api, apiErrorMessage } from "@/lib/api";
-import { Card, CardHeader, SectionHeader, PrimaryButton, SecondaryButton } from "@/components/Atoms";
+import { Card, CardHeader, SectionHeader, PrimaryButton, SecondaryButton, EmptyState } from "@/components/Atoms";
+import { Field, inputClassName, areaClassName, VirtualList, StepRail } from "@/components/kit";
 import ObservationSlidePreview from "@/components/ObservationSlidePreview";
 import {
   Dialog,
@@ -89,24 +90,6 @@ function toDateInputValue(raw) {
   const dd = String(m[1]).padStart(2, "0");
   return `${y}-${mm}-${dd}`;
 }
-
-const STEPS = [
-  {
-    id: 1,
-    title: "Auditor draft",
-    blurb: "Fill observation details, save draft, send to management",
-  },
-  {
-    id: 2,
-    title: "Management response",
-    blurb: "Incident fix, systemic fix, person responsible",
-  },
-  {
-    id: 3,
-    title: "Auditor final save",
-    blurb: "Add to report library and download",
-  },
-];
 
 function cloneForm(src = EMPTY_FORM) {
   return {
@@ -293,42 +276,6 @@ function TableEditor({ table, onChange, disabled }) {
   );
 }
 
-function Field({ label, children, required }) {
-  return (
-    <label className="block text-[10px] mono uppercase text-muted-foreground">
-      {label}
-      {required ? " *" : ""}
-      <div className="mt-1">{children}</div>
-    </label>
-  );
-}
-
-function StepRail({ step }) {
-  return (
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-      {STEPS.map((s) => {
-        const active = step === s.id;
-        const done = step > s.id;
-        return (
-          <div
-            key={s.id}
-            className={cn(
-              "border px-3 py-2",
-              active && "border-foreground bg-secondary/40",
-              done && "border-emerald-300 bg-emerald-50/60",
-              !active && !done && "border-border opacity-70",
-            )}
-          >
-            <div className="text-[10px] mono uppercase text-muted-foreground">Step {s.id}</div>
-            <div className="text-sm font-medium">{s.title}</div>
-            <div className="text-[11px] text-muted-foreground mt-0.5">{s.blurb}</div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 export default function NewAuditObservation() {
   const { isEditMode, hubPath, apiParams, savePayload, reportId: editReportId, backToReportPath } = useReportEditContext();
   const [searchParams] = useSearchParams();
@@ -350,6 +297,8 @@ export default function NewAuditObservation() {
   const [closingPlan, setClosingPlan] = useState(false);
   const [uniqueThemes, setUniqueThemes] = useState([]);
   const [promoting, setPromoting] = useState(false);
+  /** Prevents edit-mode auto-select from re-firing after the user clicks New. */
+  const didAutoSelectRef = useRef(false);
 
   const step = stepFromStatus(workflowStatus);
   const isFinalized = normalizeStatus(workflowStatus) === "finalized";
@@ -472,12 +421,15 @@ export default function NewAuditObservation() {
     loadList();
   }, [loadList]);
 
+  // Switching reports in edit mode must start from a clean selection.
   useEffect(() => {
-    if (!deepObservationId || !items.length || selectedId === deepObservationId) return;
-    const match = items.find((o) => o.id === deepObservationId);
-    if (match) loadIntoForm(match);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deepObservationId, items]);
+    didAutoSelectRef.current = false;
+    setSelectedId("");
+    setForm(cloneForm());
+    setWorkflowStatus("draft");
+    setActionTaskId("");
+    setActionPlanStatus("open");
+  }, [editReportId]);
 
   const resetForm = () => {
     setForm(cloneForm());
@@ -487,7 +439,8 @@ export default function NewAuditObservation() {
     setActionPlanStatus("open");
   };
 
-  const loadIntoForm = (obs) => {
+  const loadIntoForm = useCallback((obs) => {
+    if (!obs?.id) return;
     setSelectedId(obs.id);
     const status = normalizeStatus(obs.workflow_status);
     setWorkflowStatus(status);
@@ -530,7 +483,24 @@ export default function NewAuditObservation() {
       }),
     );
     if (obs.target_report_id) setTargetReportId(obs.target_report_id);
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!deepObservationId || !items.length || selectedId === deepObservationId) return;
+    const match = items.find((o) => o.id === deepObservationId);
+    if (match) {
+      didAutoSelectRef.current = true;
+      loadIntoForm(match);
+    }
+  }, [deepObservationId, items, selectedId, loadIntoForm]);
+
+  // Edit mode should open an existing observation, not a blank "new" form.
+  useEffect(() => {
+    if (!isEditMode || loadingList || !items.length || selectedId || deepObservationId) return;
+    if (didAutoSelectRef.current) return;
+    didAutoSelectRef.current = true;
+    loadIntoForm(items[0]);
+  }, [isEditMode, loadingList, items, selectedId, deepObservationId, loadIntoForm]);
 
   const persist = async (nextStatus, { createIfNew = true } = {}) => {
     setSaving(true);
@@ -742,18 +712,17 @@ export default function NewAuditObservation() {
     }
   };
 
-  const inputCls =
-    "w-full border border-border bg-background px-2.5 py-2 text-sm disabled:opacity-60 disabled:bg-secondary/30";
-  const areaCls = `${inputCls} resize-y min-h-[4.5rem]`;
+  const inputCls = inputClassName;
+  const areaCls = areaClassName;
 
   return (
     <div className="space-y-4">
       <SectionHeader
         eyebrow={isEditMode ? "Edit report sections" : "Create New Audit Report"}
-        title="New Observation"
+        title={isEditMode ? "Edit Observation" : "New Observation"}
         subtitle={
           isEditMode
-            ? "3-step workflow on this uploaded report — final save writes in place"
+            ? "Select an observation from this report to edit, or click New to add another"
             : "3-step workflow: Auditor → Management → Auditor final save into report library"
         }
         right={
@@ -1257,14 +1226,25 @@ export default function NewAuditObservation() {
             <CardHeader
               eyebrow="Library"
               title="Workflow queue"
-              right={<span className="text-[10px] mono">{loadingList ? "…" : items.length}</span>}
+              right={<span className="text-eyebrow mono">{loadingList ? "…" : items.length}</span>}
             />
-            <div className="max-h-64 overflow-y-auto divide-y divide-border">
-              {items.map((obs, idx) => (
+            <VirtualList
+              items={items}
+              rowHeight={64}
+              height={320}
+              className="border-0 rounded-none"
+              empty={
+                !loadingList ? (
+                  <EmptyState
+                    title="No observations yet"
+                    hint="Complete Step 1 and save as draft, or select New to start."
+                  />
+                ) : null
+              }
+              renderRow={(obs, idx) => (
                 <div
-                  key={obs.id}
                   className={cn(
-                    "flex items-start gap-2 px-3 py-2 hover:bg-secondary/40",
+                    "flex items-start gap-2 px-3 py-2 h-full hover:bg-secondary/40 border-b border-border",
                     selectedId === obs.id && "bg-secondary/60",
                   )}
                 >
@@ -1274,21 +1254,16 @@ export default function NewAuditObservation() {
                       <WorkflowBadge status={obs.workflow_status} />
                     </div>
                     <div className="text-sm font-medium truncate">{obs.title || "Untitled"}</div>
-                    <div className="text-[10px] text-muted-foreground">
+                    <div className="text-eyebrow text-muted-foreground normal-case tracking-normal">
                       {[obs.risk_category, obs.risk_rating, obs.point_type].filter(Boolean).join(" · ")}
                     </div>
                   </button>
-                  <SecondaryButton type="button" onClick={() => remove(obs)} title="Delete">
+                  <SecondaryButton type="button" onClick={() => remove(obs)} title="Delete" aria-label={`Delete ${obs.title || obs.id}`}>
                     <Trash2 size={12} />
                   </SecondaryButton>
                 </div>
-              ))}
-              {!loadingList && !items.length && (
-                <div className="px-4 py-8 text-sm text-center text-muted-foreground">
-                  No observations yet — complete Step 1 and save as draft.
-                </div>
               )}
-            </div>
+            />
           </Card>
         </div>
       </div>

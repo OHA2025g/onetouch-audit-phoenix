@@ -4,6 +4,7 @@ import { useReportEditContext } from "@/hooks/useReportEditContext";
 import NewAuditReportSectionNav from "@/components/NewAuditReportSectionNav";
 import { api, apiErrorMessage } from "@/lib/api";
 import { Card, SectionHeader, PrimaryButton, SecondaryButton } from "@/components/Atoms";
+import { Field, inputClassName, areaClassName } from "@/components/kit";
 import KeyMetricsSlidePreview from "@/components/KeyMetricsSlidePreview";
 import {
   Dialog,
@@ -24,14 +25,6 @@ const EMPTY = {
   rows: [],
 };
 
-function Field({ label, children }) {
-  return (
-    <label className="block text-[10px] mono uppercase text-muted-foreground">
-      {label}
-      <div className="mt-1">{children}</div>
-    </label>
-  );
-}
 
 export default function NewAuditReportKeyMetrics() {
   const { isEditMode, hubPath, apiParams, savePayload, reportId } = useReportEditContext();
@@ -182,8 +175,8 @@ export default function NewAuditReportKeyMetrics() {
     }
   };
 
-  const inputCls = "w-full border border-border bg-background px-2.5 py-2 text-sm";
-  const areaCls = `${inputCls} resize-y min-h-[3rem]`;
+  const inputCls = inputClassName;
+  const areaCls = areaClassName;
   const counts = scoreBreakdown?.process?.counts_by_rating || {};
   const breakdownTip = [
     counts.High != null ? `High ${counts.High}` : null,

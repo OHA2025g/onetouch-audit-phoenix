@@ -27,7 +27,7 @@ const InfoRow = ({ label, value }) => (
 export const PrimaryButton = ({ children, className, as: Comp = "button", ...rest }) => (
   <Comp
     className={cn(
-      "inline-flex items-center justify-center gap-1.5 px-3.5 py-2 mono text-[11px] uppercase tracking-wide",
+      "inline-flex items-center justify-center gap-1.5 px-3.5 py-2 mono text-cta uppercase tracking-wide",
       "bg-primary text-primary-foreground border border-primary",
       "hover:brightness-110 transition-all disabled:opacity-50 disabled:pointer-events-none",
       className,
@@ -41,9 +41,37 @@ export const PrimaryButton = ({ children, className, as: Comp = "button", ...res
 export const SecondaryButton = ({ children, className, as: Comp = "button", ...rest }) => (
   <Comp
     className={cn(
-      "inline-flex items-center justify-center gap-1.5 px-3.5 py-2 mono text-[11px] uppercase tracking-wide",
+      "inline-flex items-center justify-center gap-1.5 px-3.5 py-2 mono text-cta uppercase tracking-wide",
       "bg-card text-foreground border border-border",
       "hover:border-primary/40 hover:bg-secondary/60 transition-colors disabled:opacity-50",
+      className,
+    )}
+    {...rest}
+  >
+    {children}
+  </Comp>
+);
+
+export const GhostButton = ({ children, className, as: Comp = "button", ...rest }) => (
+  <Comp
+    className={cn(
+      "inline-flex items-center justify-center gap-1.5 px-3 py-2 mono text-cta uppercase tracking-wide",
+      "bg-transparent text-muted-foreground border border-transparent",
+      "hover:text-foreground hover:bg-secondary/60 transition-colors disabled:opacity-50",
+      className,
+    )}
+    {...rest}
+  >
+    {children}
+  </Comp>
+);
+
+export const DangerButton = ({ children, className, as: Comp = "button", ...rest }) => (
+  <Comp
+    className={cn(
+      "inline-flex items-center justify-center gap-1.5 px-3.5 py-2 mono text-cta uppercase tracking-wide",
+      "bg-card text-crit border border-crit/40",
+      "hover:bg-crit/5 transition-colors disabled:opacity-50 disabled:pointer-events-none",
       className,
     )}
     {...rest}
@@ -200,13 +228,14 @@ export const SLAIndicator = ({ pct, escalation }) => {
   );
 };
 
-export const SectionHeader = ({ eyebrow, title, right, action }) => (
-  <div className="flex items-end justify-between border-b border-border pb-3 mb-5">
+export const SectionHeader = ({ eyebrow, title, subtitle, right, action }) => (
+  <div className="flex items-end justify-between border-b border-border pb-3 mb-5 gap-4">
     <div>
       {eyebrow && <div className="eyebrow mb-1">{eyebrow}</div>}
       <h2 className="text-2xl font-medium tracking-tight text-ink">{title}</h2>
+      {subtitle ? <p className="text-sm text-muted-foreground mt-1 max-w-3xl leading-relaxed">{subtitle}</p> : null}
     </div>
-    <div className="flex items-center gap-3">{right}{action}</div>
+    <div className="flex items-center gap-3 shrink-0">{right}{action}</div>
   </div>
 );
 

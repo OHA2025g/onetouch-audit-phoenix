@@ -227,7 +227,7 @@ export default function UniqueAnalytics() {
                     {(drill.items || []).map((it) => {
                       const aorHref =
                         it.source_report_id && it.source_observation_id
-                          ? `/operations/new-audit-report/observation?reportId=${encodeURIComponent(it.source_report_id)}&observationId=${encodeURIComponent(it.source_observation_id)}`
+                          ? `/operations/edit-audit-report/observation?reportId=${encodeURIComponent(it.source_report_id)}&observationId=${encodeURIComponent(it.source_observation_id)}`
                           : null;
                       return (
                         <tr key={it.id} className="border-b border-border/50 align-top">

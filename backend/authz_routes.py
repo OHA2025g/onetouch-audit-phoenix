@@ -17,6 +17,7 @@ _ACTION_RULES: List[Tuple[str, str, str]] = [
     ("DELETE", "/api/ia-scope/data-requirements/files", "can_write_generic"),
     ("POST", "/api/ia-scope/data-requirements/reminders", "can_write_generic"),
     ("*", "/api/ia-scope/", "can_ingest"),
+    ("*", "/api/prior-audits", "can_ingest"),
     ("*", "/api/audit-observations", "can_ingest"),
     ("*", "/api/atr", "can_ingest"),
     ("POST", "/api/agents/runs/", "can_approve_agents"),  # approve/reject — before /agents/run

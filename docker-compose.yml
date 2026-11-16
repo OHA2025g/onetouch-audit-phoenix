@@ -41,7 +41,7 @@ services:
       MONGO_URL: mongodb://mongo:27017
       DB_NAME: onetouch_audit
       # Allow both localhost and 127.0.0.1 (browsers treat them as different origins)
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5180,http://127.0.0.1:5180}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://localhost:5180,https://127.0.0.1:5180,http://localhost:5180,http://127.0.0.1:5180}
       OTA_PTP_MONITOR_SECONDS: ${OTA_PTP_MONITOR_SECONDS:-86400}
       # Demo profile default (override with OTA_DEMO_MODE=0 or use docker-compose.prod.yml)
       OTA_DEMO_MODE: ${OTA_DEMO_MODE:-1}
@@ -81,8 +81,12 @@ services:
         REACT_APP_BACKEND_URL: ""
         REACT_APP_DEMO_MODE: ${REACT_APP_DEMO_MODE:-1}
     restart: unless-stopped
+    environment:
+      # Local default is HTTP so browsers do not block on the self-signed cert.
+      # Set OTA_EDGE_TLS=1 and map 5180:443 for TLS locally.
+      OTA_EDGE_TLS: ${OTA_EDGE_TLS:-0}
     ports:
-      - "5180:80"
+      - "${OTA_EDGE_PORT_MAP:-5180:80}"
     depends_on:
       backend:
         condition: service_healthy

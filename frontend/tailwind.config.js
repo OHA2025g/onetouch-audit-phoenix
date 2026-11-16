@@ -12,6 +12,18 @@ module.exports = {
         display: ['Instrument Serif', 'Georgia', 'serif'],
         mono: ['JetBrains Mono', 'ui-monospace', 'SF Mono', 'Menlo', 'Consolas', 'monospace'],
       },
+      fontSize: {
+        eyebrow: ['10px', { lineHeight: '1.2', letterSpacing: '0.08em' }],
+        cta: ['11px', { lineHeight: '1.2', letterSpacing: '0.06em' }],
+        'body-sm': ['13px', { lineHeight: '1.45' }],
+        title: ['1.5rem', { lineHeight: '1.25', letterSpacing: '-0.01em' }],
+      },
+      spacing: {
+        'page-x': '2rem',
+        'page-y': '1.5rem',
+        'kit-gap': '1rem',
+        'kit-gap-lg': '1.5rem',
+      },
       borderRadius: {
         lg: 'var(--radius)',
         md: 'calc(var(--radius) - 2px)',

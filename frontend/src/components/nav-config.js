@@ -6,7 +6,7 @@ import {
   PackageOpen, Bot, Network, Sparkles, Flame, BadgeCheck, Inbox,
   Send, ListChecks, Hourglass, ShieldCheck, FileCheck2, FolderArchive, Database,
   GitBranch, Timer, Megaphone, Activity, Upload, Wrench, LayoutDashboard, FileSearch,
-  BarChart3, Presentation,
+  BarChart3, Presentation, History, Shield,
 } from "lucide-react";
 
 /** @typedef {"workflow" | "reporting" | "data" | "operations"} WorkspaceId */
@@ -49,6 +49,7 @@ export const NAV = [
     section: "Executive",
     items: [
       { id: "workflow", label: "Workflow Automation", icon: GitBranch, path: "/workflow", workspaces: ["workflow"] },
+      { id: "agents", label: "Agent Workbench", icon: Bot, path: "/agents", workspaces: ["workflow"] },
       { id: "cfo-cockpit", label: "CFO Command Center", icon: Crown, path: "/cfo", workspaces: ["reporting"] },
       { id: "atr-tracker", label: "ATR Tracker", icon: ListChecks, path: "/reporting/atr", workspaces: ["reporting"] },
       { id: "unique-observations", label: "Unique Observations", icon: FileCheck2, path: "/reporting/unique-observations", workspaces: ["reporting"] },
@@ -57,13 +58,20 @@ export const NAV = [
       { id: "analytical-datasets", label: "Analytical Datasets", icon: Database, path: "/reporting/datasets", workspaces: ["reporting"] },
       { id: "audit-committee", label: "Audit Committee Pack", icon: BadgeCheck, path: "/audit-committee", workspaces: ["reporting"] },
       { id: "ai-narrative", label: "AI Narrative", icon: Sparkles, path: "/ai-narrative", workspaces: ["reporting"] },
-      { id: "agents", label: "Agent Workbench", icon: Bot, path: "/agents", workspaces: ["workflow"] },
       { id: "risk-heatmap", label: "Risk Heatmap", icon: Flame, path: "/risk-heatmap", workspaces: ["reporting"] },
       { id: "data-hub", label: "Data Mapping Hub", icon: Upload, path: "/data", workspaces: DATA },
+    ],
+  },
+  {
+    section: "Audit pipeline",
+    items: [
       { id: "operations-hub", label: "Operations Hub", icon: Wrench, path: "/operations", workspaces: OPS },
+      { id: "prior-audits", label: "Step 0 · Prior Years", icon: History, path: "/operations/prior-audits", workspaces: OPS },
       { id: "ia-scope", label: "IA Scope Pack", icon: BookOpen, path: "/operations/ia-scope", workspaces: OPS },
-      { id: "audit-observations", label: "Audit Observation Management", icon: FileSearch, path: "/operations/audit-observations", workspaces: OPS },
+      { id: "audit-observations", label: "Audit Observations", icon: FileSearch, path: "/operations/audit-observations", workspaces: OPS },
+      { id: "risk-rating-calc", label: "Risk Rating Calculation", icon: Shield, path: "/operations/risk-rating", workspaces: OPS },
       { id: "new-audit-report", label: "New Audit Report", icon: FileText, path: "/operations/new-audit-report", workspaces: OPS },
+      { id: "edit-audit-report", label: "Edit Audit Report", icon: FileSearch, path: "/operations/edit-audit-report", workspaces: OPS },
     ],
   },
   {

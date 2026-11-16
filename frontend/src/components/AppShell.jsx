@@ -26,6 +26,7 @@ function sectionMatchingPath(navSections, pathname) {
 
 export default function AppShell() {
   const [collapsed, setCollapsed] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   // Accordion: at most one nav section open at a time (section title or null).
   const [openSection, setOpenSection] = useState(null);
   const { user, logout } = useAuth();
@@ -55,15 +56,25 @@ export default function AppShell() {
 
   return (
     <div className="min-h-screen bg-background text-foreground flex" data-workspace={workspaceId}>
+      {mobileNavOpen ? (
+        <button
+          type="button"
+          className="fixed inset-0 z-30 bg-ink/40 md:hidden"
+          aria-label="Close navigation overlay"
+          onClick={() => setMobileNavOpen(false)}
+        />
+      ) : null}
       <aside
         className={cn(
-          "border-r border-border bg-card transition-all duration-200 sticky top-0 h-screen overflow-y-auto",
-          collapsed ? "w-[64px]" : "w-[268px]"
+          "border-r border-border bg-card transition-all duration-200 sticky top-0 h-screen flex flex-col z-40",
+          collapsed ? "w-[64px]" : "w-[268px]",
+          "max-md:fixed max-md:inset-y-0 max-md:left-0",
+          mobileNavOpen ? "max-md:translate-x-0" : "max-md:-translate-x-full md:translate-x-0",
         )}
         data-testid="app-sidebar"
         data-workspace={workspaceId}
       >
-        <div className="px-4 py-5 flex items-center justify-between">
+        <div className="px-4 py-5 flex items-center justify-between shrink-0">
           {!collapsed && (
             <div>
               <div className="font-serif-display text-xl leading-none text-ink">OneTouch</div>
@@ -80,7 +91,7 @@ export default function AppShell() {
         </div>
 
         {!collapsed && (
-          <div className="px-4 pb-3 border-b border-border mb-2">
+          <div className="px-4 pb-3 border-b border-border mb-2 shrink-0">
             <div className="eyebrow mb-1">Workspace</div>
             <div className="text-[13px] font-medium text-ink leading-snug" data-testid="workspace-label">
               {workspaceMeta.label}
@@ -96,57 +107,63 @@ export default function AppShell() {
           </div>
         )}
 
-        {!collapsed && <div className="eyebrow px-4 mt-2 mb-2">Navigation</div>}
-        <nav className="px-2 pb-6">
-          {workspaceNav.map((sec) => (
-            <div key={sec.section} className="mb-3">
-              {!collapsed && (
-                <button
-                  className="w-full flex items-center justify-between px-2 py-1 eyebrow hover:text-foreground"
-                  onClick={() =>
-                    setOpenSection((current) => (current === sec.section ? null : sec.section))
-                  }
-                  data-testid={`nav-section-${sec.section.replace(/\s+/g, "-").toLowerCase()}`}
-                  aria-expanded={openSection === sec.section}
-                >
-                  <span>{sec.section}</span>
-                  <ChevronDown
-                    size={12}
-                    className={cn("transition-transform duration-200", openSection !== sec.section && "-rotate-90")}
-                  />
-                </button>
-              )}
-              {(collapsed || openSection === sec.section) && (
-                <div className="mt-1 space-y-0.5">
-                  {sec.items.map((it) => {
-                    const Icon = it.icon;
-                    return (
-                      <NavLink
-                        key={it.id}
-                        to={it.path}
-                        data-testid={`nav-${it.id}`}
-                        className={({ isActive }) =>
-                          cn(
-                            "flex items-center gap-2.5 px-2.5 py-1.5 text-[13px] text-foreground/80 rounded-sm transition-colors",
-                            collapsed && "justify-center",
-                            isActive
-                              ? "bg-secondary text-ink font-medium nav-active-rail pl-3"
-                              : "hover:bg-secondary/70"
-                          )
-                        }
-                      >
-                        <Icon size={15} className="shrink-0 text-muted-foreground" />
-                        {!collapsed && <span className="truncate">{it.label}</span>}
-                      </NavLink>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          ))}
-        </nav>
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          {!collapsed && <div className="eyebrow px-4 mt-2 mb-2">Navigation</div>}
+          <nav className="px-2 pb-4">
+            {workspaceNav.map((sec) => (
+              <div key={sec.section} className="mb-3">
+                {!collapsed && (
+                  <button
+                    className="w-full flex items-center justify-between px-2 py-1 eyebrow hover:text-foreground"
+                    onClick={() =>
+                      setOpenSection((current) => (current === sec.section ? null : sec.section))
+                    }
+                    data-testid={`nav-section-${sec.section.replace(/\s+/g, "-").toLowerCase()}`}
+                    aria-expanded={openSection === sec.section}
+                  >
+                    <span>{sec.section}</span>
+                    <ChevronDown
+                      size={12}
+                      className={cn("transition-transform duration-200", openSection !== sec.section && "-rotate-90")}
+                    />
+                  </button>
+                )}
+                {(collapsed || openSection === sec.section) && (
+                  <div className="mt-1 space-y-0.5">
+                    {sec.items.map((it) => {
+                      const Icon = it.icon;
+                      return (
+                        <NavLink
+                          key={it.id}
+                          to={it.path}
+                          title={it.label}
+                          data-testid={`nav-${it.id}`}
+                          onClick={() => setMobileNavOpen(false)}
+                          className={({ isActive }) =>
+                            cn(
+                              "flex items-center gap-2.5 px-2.5 py-1.5 text-body-sm text-foreground/80 rounded-sm transition-colors",
+                              collapsed && "justify-center",
+                              isActive
+                                ? "bg-secondary text-ink font-medium nav-active-rail pl-3"
+                                : "hover:bg-secondary/70"
+                            )
+                          }
+                        >
+                          <Icon size={15} className="shrink-0 text-muted-foreground" aria-hidden />
+                          {!collapsed && <span className="truncate">{it.label}</span>}
+                          {collapsed && <span className="sr-only">{it.label}</span>}
+                        </NavLink>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ))}
+          </nav>
+        </div>
+
         {!collapsed && user && (
-          <div className="border-t border-border px-4 py-3 sticky bottom-0 bg-card">
+          <div className="border-t border-border px-4 py-3 shrink-0 mt-auto bg-card" data-testid="sidebar-signed-in">
             <div className="eyebrow mb-1">Signed in</div>
             <div className="text-sm font-medium text-ink">{user.name}</div>
             <div className="mono text-[10px] uppercase text-muted-foreground">{user.role}</div>
@@ -165,8 +182,11 @@ export default function AppShell() {
       </aside>
 
       <main className="flex-1 min-w-0 bg-app">
-        <TopBar workspaceLabel={workspaceMeta.label} />
-        <div className="px-8 py-6 fade-up">
+        <TopBar
+          workspaceLabel={workspaceMeta.label}
+          onOpenNav={() => setMobileNavOpen(true)}
+        />
+        <div className="px-4 sm:px-6 lg:px-8 py-5 sm:py-6 fade-up max-w-[1600px]">
           <Outlet />
         </div>
       </main>
@@ -174,7 +194,7 @@ export default function AppShell() {
   );
 }
 
-function TopBar({ workspaceLabel }) {
+function TopBar({ workspaceLabel, onOpenNav }) {
   const { user, switchUser } = useAuth();
   const nav = useNavigate();
   const [users, setUsers] = useState([]);
@@ -233,17 +253,27 @@ function TopBar({ workspaceLabel }) {
   };
 
   return (
-    <div className="h-[54px] border-b border-border bg-card/90 backdrop-blur sticky top-0 z-10 flex items-center justify-between px-6">
-      <div className="flex items-center gap-4">
-        <span className="mono text-[11px] text-accent flex items-center gap-1.5">
-          <span className="inline-block w-1.5 h-1.5 bg-accent rounded-full pulse-dot" /> SYSTEM · LIVE
+    <div className="h-[54px] border-b border-border bg-card/90 backdrop-blur sticky top-0 z-10 flex items-center justify-between px-4 sm:px-6">
+      <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+        <button
+          type="button"
+          className="md:hidden p-1.5 border border-border text-muted-foreground hover:text-foreground"
+          aria-label="Open navigation"
+          data-testid="mobile-nav-open"
+          onClick={onOpenNav}
+        >
+          <ChevronRight size={16} />
+        </button>
+        <span className="mono text-cta text-accent flex items-center gap-1.5 shrink-0" title="System status">
+          <span className="inline-block w-1.5 h-1.5 bg-accent rounded-full pulse-dot" aria-hidden />
+          <span className="hidden sm:inline">LIVE</span>
         </span>
         {workspaceLabel && (
-          <span className="mono text-[10px] uppercase tracking-wider text-muted-foreground hidden md:inline" data-testid="topbar-workspace">
+          <span className="mono text-eyebrow uppercase tracking-wider text-muted-foreground truncate hidden md:inline" data-testid="topbar-workspace">
             {workspaceLabel}
           </span>
         )}
-        <span className="mono text-[11px] text-muted-foreground uppercase tracking-wider">
+        <span className="mono text-cta text-muted-foreground uppercase tracking-wider tabular-nums hidden lg:inline">
           {now.toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short" }).toUpperCase()},{" "}
           {now.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false })} IST
         </span>
@@ -381,7 +411,7 @@ function TopBar({ workspaceLabel }) {
                 className="absolute right-0 top-full mt-1 w-80 bg-card border border-border shadow-lg z-20"
                 data-testid="role-switcher-menu"
               >
-                <div className="eyebrow px-3 py-2 border-b border-border">Switch User · Demo</div>
+                <div className="eyebrow px-3 py-2 border-b border-border">Demo · Switch user</div>
                 <div className="max-h-96 overflow-y-auto">
                   {users.map((u) => (
                     <button

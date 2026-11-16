@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { api, apiErrorMessage, downloadExport, fmtNum } from "@/lib/api";
-import { SectionHeader, Card, CardHeader, KpiTile } from "@/components/Atoms";
+import { PageHeader, Card, CardHeader, KpiTile, PrimaryButton, SecondaryButton } from "@/components/Atoms";
+import OpsWorkflowSteps from "@/components/OpsWorkflowSteps";
 import { Loading } from "@/components/Loading";
 import { toast } from "sonner";
 import {
@@ -272,7 +273,7 @@ function DataRequirementModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[96vw] w-[1200px] max-h-[90vh] overflow-hidden flex flex-col p-0 gap-0">
+      <DialogContent className="max-w-[98vw] w-[98vw] h-[96vh] max-h-[96vh] overflow-hidden flex flex-col p-0 gap-0 sm:rounded-md">
         <DialogHeader className="px-5 pt-5 pb-3 border-b border-border shrink-0">
           <DialogTitle className="text-base">Data Requirement</DialogTitle>
           <DialogDescription className="text-xs">
@@ -1359,28 +1360,23 @@ export default function IaScopeIngestion() {
 
   return (
     <div data-testid="ia-scope-ingestion" className="space-y-6 fade-up">
-      <SectionHeader
-        eyebrow="Operational Work"
-        title="IA Scope"
+      <PageHeader
+        eyebrow="Operational Work · Audit pipeline"
+        title="IA Scope Pack"
+        subtitle="Step 1 — follows Step 0 prior-year audit data."
         right={
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={openLiveEditor}
-              className="flex items-center gap-2 px-3 py-1.5 text-xs mono uppercase border border-border hover:bg-secondary/60"
-            >
+          <div className="flex flex-wrap gap-2">
+            <SecondaryButton type="button" onClick={openLiveEditor}>
               <Pencil className="w-3.5 h-3.5" /> View live pack
-            </button>
-            <button
-              type="button"
-              onClick={resetWizard}
-              className="px-3 py-1.5 text-xs mono uppercase border border-border hover:bg-secondary/60"
-            >
+            </SecondaryButton>
+            <PrimaryButton type="button" onClick={resetWizard}>
               New upload
-            </button>
+            </PrimaryButton>
           </div>
         }
       />
+
+      <OpsWorkflowSteps active="/operations/ia-scope" />
 
       <div className="flex flex-wrap gap-1 border-b border-border pb-2" data-testid="ia-scope-section-tabs">
         {PAGE_SECTIONS.map((s) => {

@@ -1,0 +1,7 @@
+# CI stays on cleartext HTTP so pytest can call :5180 without a private CA.
+services:
+  frontend:
+    environment:
+      OTA_EDGE_TLS: "0"
+    ports: !override
+      - "5180:80"

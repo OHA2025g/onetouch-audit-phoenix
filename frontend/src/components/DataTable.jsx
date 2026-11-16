@@ -16,7 +16,9 @@ export function DataTable({
   testidPrefix = "tbl",
   exportName = "export.csv",
   toolbarRight,
+  density = "comfortable", // "comfortable" | "compact"
 }) {
+  const cellPad = density === "compact" ? "[&_td]:py-2 [&_th]:py-2" : "";
   const [q, setQ] = useState("");
   const [filterVals, setFilterVals] = useState({});
   const [sort, setSort] = useState(initialSort || null);
@@ -99,7 +101,7 @@ export function DataTable({
       </div>
 
       <div className="border border-border overflow-x-auto bg-card shadow-sm">
-        <table className="tbl">
+        <table className={cn("tbl", cellPad)}>
           <thead>
             <tr>
               {columns.map(c => (

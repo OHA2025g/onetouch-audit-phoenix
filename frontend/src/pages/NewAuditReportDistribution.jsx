@@ -4,6 +4,7 @@ import { useReportEditContext } from "@/hooks/useReportEditContext";
 import NewAuditReportSectionNav from "@/components/NewAuditReportSectionNav";
 import { api, apiErrorMessage } from "@/lib/api";
 import { Card, SectionHeader, PrimaryButton, SecondaryButton } from "@/components/Atoms";
+import { Field, inputClassName, areaClassName } from "@/components/kit";
 import DistributionSlidePreview from "@/components/DistributionSlidePreview";
 import {
   Dialog,
@@ -17,14 +18,6 @@ import { ArrowLeft, Eye, RefreshCw, Save, CheckCircle2, Plus, Minus } from "luci
 
 const EMPTY = { rows: [], note: "" };
 
-function Field({ label, children }) {
-  return (
-    <label className="block text-[10px] mono uppercase text-muted-foreground">
-      {label}
-      <div className="mt-1">{children}</div>
-    </label>
-  );
-}
 
 export default function NewAuditReportDistribution() {
   const { isEditMode, withReportId, hubPath, apiParams, savePayload, backToReportPath } = useReportEditContext();
@@ -124,8 +117,8 @@ export default function NewAuditReportDistribution() {
     }
   };
 
-  const inputCls = "w-full border border-border bg-background px-2.5 py-2 text-sm";
-  const areaCls = `${inputCls} resize-y min-h-[3rem]`;
+  const inputCls = inputClassName;
+  const areaCls = areaClassName;
 
   return (
     <div className="space-y-4" data-testid="new-audit-report-distribution">

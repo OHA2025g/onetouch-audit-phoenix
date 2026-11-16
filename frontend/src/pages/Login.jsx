@@ -5,8 +5,8 @@ import { api } from "../lib/api";
 import { PrimaryButton } from "../components/Atoms";
 
 const QUICK = [
-  { email: "cfo@onetouch.audit", role: "CFO", name: "Marion Acheson" },
-  { email: "ia.head@onetouch.audit", role: "Group IA Head", name: "Priya Sharma" },
+  { email: "cfo@onetouch.audit", role: "CFO", name: "Nilesh Gupta" },
+  { email: "ia.head@onetouch.audit", role: "Group IA Head", name: "Kaushal Hemani" },
   { email: "dh.finance@onetouch.audit", role: "Department Head", name: "Arun Desai" },
   { email: "tl.collections@onetouch.audit", role: "Team Lead", name: "Sneha Iyer" },
   { email: "delegate1@onetouch.audit", role: "Delegate", name: "Karan Reddy" },
